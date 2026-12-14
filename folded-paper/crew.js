@@ -4,6 +4,7 @@ import {wateringCan,pour,meadow,sampler} from './irrigation.js';
 import {wet,waterLanding,swimPath} from './routes.js';
 import {atHeight,portraitWidth,project} from './portrait.js';
 import {pasture} from './pasture.js';
+import {boardFlight,descend,splash} from './parachute.js';
 
 const trims=[0xe86319,0x118b8b,0xdd3828],shell=0xfff2d4;
 export function worker(scene,id,irrigating=true){
@@ -71,14 +72,19 @@ export function crew(scene,land,world,actions){
   const exit=trail.getPointAt(1);exit.x-=22;
   const visits=[0,0,0];
   let nextVisit=-1;
-  let held=null,now=0;
+  let held=null,now=0,touchdown;
   function others(bot){
     return [{...world.hull,r:72},...people.filter(o=>o!==bot&&o.mode==='swim').map(o=>({...o.root.position,r:36})),
-      ...people.filter(o=>o!==bot&&o.mode==='flight'&&o.target).map(o=>({...o.target,r:41}))];
+      ...people.filter(o=>o!==bot&&o.target&&(o.mode==='flight'||o.mode==='parachute')).map(o=>({...o.target,r:41}))];
   }
   function release(b,p,v){
     if(held!==b)return;
     held=null;world.dragging=false;
+    if(world.glider?.board(b,p,now)){
+      b.mode='glider';b.from=b.root.position.clone();b.begin=now;
+      b.can.vessel.visible=b.wake.visible=false;
+      return;
+    }
     if(world.saddle?.mount(b,p)){
       b.mode='ride';b.from=b.root.position.clone();b.begin=now;
       b.end=map.landing(world.portrait?1190:1495,907);b.can.vessel.visible=false;
@@ -269,7 +275,7 @@ export function crew(scene,land,world,actions){
   function resume(b){
     b.mode='walk';b.wait=0;b.wave=-10;b.trip=b.job=null;b.gait=0;
     if(b.interrupted){
-      // Keep the pod on the robot's back through a swim or ibex ride.
+      // Keep the pod on the robot's back through a swim or ride.
       // Rebook a free bay once ashore, or take it to the underground nursery.
       b.interrupted=false;
       if(b.id===1||!delivery(b))send(b,b.depart);
@@ -448,7 +454,10 @@ export function crew(scene,land,world,actions){
   }
   function resetRide(b){
     world.saddle?.release(b);
-    b.root.visible=true;b.root.scale.setScalar(1);b.root.rotation.set(0,0,0);
+    world.glider?.release(b);
+    b.rig.chute?.open(0);
+    b.root.visible=true;b.root.scale.setScalar(1);b.root.rotation.set(0,0,0,'XYZ');
+    b.body.position.y=22;
     b.body.rotation.set(0,0,0);b.head.rotation.set(0,0,0);
     for(const limb of [...b.arms,...b.legs])limb.rotation.set(0,0,0);
   }
@@ -499,11 +508,27 @@ export function crew(scene,land,world,actions){
   };
   return (t,p,dt)=>{
     now=t;
+    touchdown?.(t);
     world.swimmers.length=world.landings.length=0;
     for(const b of [...people]){
       const {root}=b;
       let tilt=0;
       if(b.mode==='ride'){ride(b,t);continue}
+      if(b.mode==='glider'){
+        boardFlight(b,world.glider,t);
+        if(b.mode==='glider')continue;
+        // The western cove is clear of both the skiff's channel and
+        // the foreground launch rails, even through the portrait lens.
+        b.target=waterLanding(668,727,others(b));
+      }
+      if(b.mode==='parachute'){
+        if(!descend(b,t)){world.landings.push(b.target);continue}
+        touchdown??=splash(scene);
+        touchdown(t,b.target);
+        resetRide(b);
+        b.target=null;b.mode='swim';b.route=[];b.check=0;
+        b.turn=0;
+      }
       if(b.mode==='held'){
         root.position.copy(at(b.hold.x,b.hold.y+26,1650));b.turn=0;b.phase+=dt*5;
         tilt=.13*Math.sin(t*5);
@@ -532,7 +557,7 @@ export function crew(scene,land,world,actions){
     }
     separate();
     for(const b of people){
-      if(b.mode==='ride')continue;
+      if(b.mode==='ride'||b.mode==='glider'||b.mode==='parachute')continue;
       const {root,head,body,arms,legs,can,wake}=b;
       const floating=b.mode==='swim',carried=b.mode==='flight'||b.mode==='held';
       const walking=b.mode==='walk'&&b.gait;

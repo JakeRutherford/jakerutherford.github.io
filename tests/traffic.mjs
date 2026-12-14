@@ -350,3 +350,110 @@ test('A phone drop reaches the grass, lake and ibex for a ride through the flowe
   assert.equal(a.slot.mode,'walk');
   assert.ok(!world.saddle.active);
 });
+
+function boardGlider({net,world},actor){
+  const p=world.glider.root.position;
+  const screen=project(p.x,row(p),p.z);
+  const hit=world.portrait?{...atDepth(screen,816),screen,origin:atDepth(screen,1630)}:{x:p.x,y:row(p)};
+  net.take(actor);
+  net.put(actor,{p:hit,v:V(620,-400,0)});
+}
+
+for(const phone of [false,true]){
+  test('A '+(phone?'phone':'desktop')+' drop launches the glider and brings the same courier back by parachute and ladder',()=>{
+    const v=valley(true,phone);
+    const {net,world,advance,scene}=v;
+    advance(.55);
+    const actor=net.actors.find(a=>a.slot===world.post.bays[0].owner);
+    const {root}=actor.rig,glider=world.glider.root;
+    const phases=new Set();
+    let banked=false,deployed=false,folded=false;
+    boardGlider(v,actor);
+    assert.equal(actor.slot.mode,'glider');
+    advance(14,t=>{
+      const {mode}=actor.slot;
+      phases.add(mode);
+      assert.equal(root.parent,scene);
+      assert.ok(root.visible&&actor.rig.loaded);
+      if(mode==='glider'&&t>1){
+        const seat=glider.localToWorld(V(0,2,12));
+        assert.ok(root.position.distanceTo(seat)<.01);
+        assert.ok(root.scale.equals(glider.scale));
+        if(Math.abs(glider.rotation.z)>.5)banked=true;
+      }
+      if(mode==='parachute'){
+        assert.ok(world.landings.includes(actor.slot.target));
+        if(actor.rig.chute.pack.visible)deployed=true;
+      }
+      if(mode==='swim'){
+        folded=!actor.rig.chute.pack.visible;
+        assert.ok(root.position.distanceTo(world.hull)>65);
+        assert.equal(root.scale.x,1);
+      }
+    });
+    assert.deepEqual([...phases],['glider','parachute','swim','climb','walk']);
+    assert.ok(banked&&deployed&&folded);
+    assert.equal(world.post.departures,1);
+    assert.equal(scene.getObjectByName('Alpine wildflowers').count,5);
+    advance(8);
+    assert.ok(!actor.rig.loaded&&world.post.deliveries>0);
+  });
+
+  test('A moving glider accepts a rider and grabbing them in the air clears the parachute on '+(phone?'phone':'desktop'),()=>{
+    const v=valley(true,phone),{net,world,advance}=v;
+    advance(5.5);
+    const a=net.actors[0];
+    boardGlider(v,a);
+    advance(.6);
+    assert.equal(a.slot.mode,'glider');
+    assert.equal(world.post.departures,1);
+    advance(2.3);
+    assert.equal(a.slot.mode,'parachute');
+    assert.ok(a.rig.chute.pack.visible);
+    net.take(a);
+    advance(.1);
+    assert.equal(world.landings.length,0);
+    assert.ok(!a.rig.chute.pack.visible);
+    assert.equal(a.rig.root.scale.x,1);
+    net.put(a,{p:{x:455,y:859},v:V()});
+    advance(1);
+    assert.equal(a.slot.mode,'walk');
+  });
+}
+
+test('Removing a rider before launch frees the seat without sending the plane',()=>{
+  const v=valley(true),{advance,net,world}=v;
+  advance(.5);
+  const [first,second]=net.actors;
+  boardGlider(v,first);
+  advance(.45);
+  net.take(first);
+  advance(.95);
+  assert.equal(world.post.departures,0);
+  boardGlider(v,second);
+  advance(1);
+  assert.equal(second.slot.mode,'glider');
+  assert.equal(world.post.departures,1);
+  net.put(first,{p:{x:460,y:825},v:V()});
+  advance(13);
+  assert.equal(second.slot.mode,'walk');
+});
+
+test('A passenger flight over a full meadow leaves the seed cartridge for replanting',()=>{
+  const v=valley(true),{world,advance,scene,net}=v;
+  const flowers=scene.getObjectByName('Alpine wildflowers');
+  for(let i=0;i<450&&flowers.count<90;i++)advance(1);
+  assert.equal(flowers.count,90);
+  const {post}=world;
+  const {departures,podsFlown}=post;
+  const a=net.actors.find(a=>a.slot?.mode==='walk');
+  boardGlider(v,a);
+  advance(1.5);
+  assert.equal(a.slot.mode,'glider');
+  assert.equal(post.departures,departures+1);
+  assert.equal(post.podsFlown,podsFlown);
+  assert.equal(scene.getObjectByName('Airborne seeds').visible,false);
+  advance(12);
+  assert.equal(a.slot.mode,'walk');
+  assert.ok(world.saddle.active);
+});

@@ -1,4 +1,5 @@
 import {T,V,Cuts,group,at,row,ivory,brass,gold,foil,lamp,ink,S,tau} from './craft.js';
+import {project} from './portrait.js';
 import {hillside} from './hillside.js';
 import {pour} from './irrigation.js';
 import {rosette} from './planting.js';
@@ -206,6 +207,25 @@ export function seedPost(scene,{bank,village},actions,world){
 
   let departed=-20,route,banked=-10,requested=false;
   let loading,feed=0,untilAuto=4.5;
+  let passenger=null,boardedAt=0;
+  world.glider={
+    root,
+    board(bot,hit,t){
+      if(passenger||!root.visible||route&&t-departed>4.32)return false;
+      // Pick the actual wing at its current depth, including on the way up
+      // from the cradle. A phone drop is expressed in portrait screen units.
+      const {x,z}=root.position,y=row(root.position);
+      const centre=hit.screen?project(x,y,z):{x,y,k:1};
+      const point=hit.screen??hit,k=centre.k*root.scale.x;
+      const min=hit.screen?49:31;
+      if(Math.hypot((point.x-centre.x)/Math.max(min,86*k),
+                    (point.y-centre.y)/Math.max(min,64*k))>1)return false;
+      passenger=bot;boardedAt=t;
+      return true;
+    },
+    release(bot){if(bot===passenger)passenger=null},
+    jumpDue(t){return !!route&&t-departed>=2.45&&t-boardedAt>=.64}
+  };
   // A single flight at a time. Tapping in the air rolls the wings
   // without queuing another launch behind the visitor's back.
   function bankWings(t){
@@ -217,7 +237,8 @@ export function seedPost(scene,{bank,village},actions,world){
   actions.push(launch,target);
 
   function depart(t,supplied){
-    if(supplied){
+    const sow=field.coverage<1;
+    if(sow&&supplied){
       loading.ready=false;
       loading=null;
       feed=0;
@@ -225,8 +246,10 @@ export function seedPost(scene,{bank,village},actions,world){
     }
     route=flight(post.departures++,field.altitude);
     departed=t;
-    cargo.visible=true;
-    field.send(t,route,flightTime,supplied);
+    // A passenger can still catch a ride while every site is occupied.
+    // Keep the cartridge in its bay until there's a patch to sow.
+    cargo.visible=sow;
+    if(sow)field.send(t,route,flightTime,supplied);
     requested=false;
     // Each launch, including a tap, buys a full quiet spell. Visit less
     // often as the meadow fills. Wait for a vacancy before taking off.
@@ -258,10 +281,12 @@ export function seedPost(scene,{bank,village},actions,world){
     // still on the runner rolls back to its bay until the rails rise.
     if(loading)feed=T.MathUtils.clamp(feed+(route?-dt:dt)/1.05,0,1);
     const supplied=feed===1;
-    const automatic=!still&&world.automaticFlights!==false;
+    const automatic=!still&&!world.dragging&&world.automaticFlights!==false;
     if(automatic)untilAuto-=dt;
     const due=untilAuto<=(supplied?0:-2);
-    if(!still&&reload>=.75&&field.coverage<1&&(requested||automatic&&due))depart(t,supplied);
+    if(passenger){
+      if(reload>=1.1&&t-boardedAt>=.75)depart(t,supplied);
+    }else if(!still&&reload>=.75&&field.coverage<1&&(requested||automatic&&due))depart(t,supplied);
 
     if(route){
       lift(S(t-departed,.1,.39));
