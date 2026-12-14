@@ -1,79 +1,208 @@
-import {T} from './craft.js';
-import {makePaper} from './scene.js';
 import {paperPortfolio} from './portfolio.js';
 
 const panel=document.querySelector('#about');
 const mount=panel.querySelector('.landscape');
 const intro=panel.querySelector('.intro');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const controls=document.createElement('div'),layer=document.createElement('div');
+controls.className='paper-controls';
+layer.className='paper-travellers';
+panel.append(controls);
+document.body.append(layer);
+document.body.classList.add('illustrated');
 
-async function start(){
-  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});
-  renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
-  renderer.toneMapping=T.ACESFilmicToneMapping;
-  const canvas=renderer.domElement;
-  canvas.style.visibility='hidden';
-  mount.append(canvas);
-  let frame=0,last=0,visible=false,lost=false;
-  const world=await makePaper(renderer,schedule);
-  const pointer=new T.Vector2();
+let urgent=true,activeUntil=0,display;
+let layout,dirty=true,point=null,drag=null,last=0,frame=0,waiting=false,render;
+const events=[];
+function request(){
+  if(render&&!frame&&!waiting&&!document.hidden)frame=requestAnimationFrame(tick);
+}
+function wake(){urgent=true;request()}
+function send(type,id,detail){
+  activeUntil=performance.now()+1300;urgent=true;
+  events.push({type,id,...detail});
+  request();
+}
+const pit=paperPortfolio(panel,intro,send,next=>{
+  if(JSON.stringify(layout)===JSON.stringify(next))return;
+  layout=next;dirty=true;request();
+});
+const canvas={day:document.createElement('canvas'),hand:document.createElement('canvas'),depths:pit.canvas};
+canvas.day.style.visibility='hidden';
+canvas.hand.hidden=true;
+mount.append(canvas.day);
+layer.append(canvas.hand);
 
-  function schedule(){
-    if(visible&&!lost&&!document.hidden&&!frame)frame=requestAnimationFrame(render);
-  }
-  function render(time){
-    frame=0;
-    if(!visible||lost||document.hidden)return;
-    const dt=Math.min(.1,(time-last)/1000||1/60);
-    last=time;
-    world.update(dt,reduced.matches);
-    world.draw();
-    canvas.style.visibility='visible';
-    if(!reduced.matches||world.playingAction)schedule();
-  }
-  function resize(){
-    const w=mount.clientWidth,h=mount.clientHeight;
-    if(lost||!w||h<=intro.offsetHeight)return;
-    const ratio=Math.min(devicePixelRatio,world.pixelRatio(w,h));
-    if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
-    renderer.setSize(w,h,false);
-    world.resize(w,h);
-    schedule();
-  }
-  function point(event){
-    if(reduced.matches)return;
-    const rect=mount.getBoundingClientRect();
-    pointer.set(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
-    world.point(pointer);
-    schedule();
-  }
-  function clear(){world.point(null);schedule()}
-  for(const event of ['pointermove','pointerdown'])panel.addEventListener(event,point,{passive:true});
-  for(const event of ['pointerleave','pointercancel'])panel.addEventListener(event,clear);
-  panel.addEventListener('pointerup',e=>{if(e.pointerType==='touch')clear()});
-  canvas.addEventListener('webglcontextlost',event=>{
-    event.preventDefault();
-    lost=true;
-    canvas.style.visibility='hidden';
-    cancelAnimationFrame(frame);
-    frame=0;
+function pointAt(event){
+  if(reduced.matches)return;
+  const box=mount.getBoundingClientRect();
+  activeUntil=performance.now()+450;
+  point={x:2*(event.clientX-box.left)/box.width-1,y:1-2*(event.clientY-box.top)/box.height};
+  request();
+}
+function clear(){point=null;wake()}
+for(const event of ['pointermove','pointerdown'])panel.addEventListener(event,pointAt,{passive:true});
+for(const event of ['pointerleave','pointercancel'])panel.addEventListener(event,clear);
+panel.addEventListener('pointerup',e=>{if(e.pointerType==='touch')clear()});
+window.addEventListener('scroll',wake,{passive:true});
+document.addEventListener('visibilitychange',wake);
+reduced.addEventListener('change',clear);
+
+function draggable(button,id){
+  let lifted=false;
+  button.addEventListener('pointerdown',e=>{
+    if(drag||e.button!==0)return;
+    lifted=false;
+    drag={key:e.pointerId,id,x:e.clientX,y:e.clientY,vx:0,vy:0,time:e.timeStamp};
+    button.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('webglcontextrestored',()=>{lost=false;resize()});
-  document.addEventListener('visibilitychange',schedule);
-  reduced.addEventListener('change',clear);
-
-  world.attach(panel);
-  resize();
-  const observer=new ResizeObserver(resize);
-  observer.observe(mount);
-  observer.observe(intro);
-  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;schedule()}).observe(mount);
-  paperPortfolio(world.surface);
+  button.addEventListener('pointermove',e=>{
+    if(e.pointerId!==drag?.key)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!lifted){
+      if(Math.hypot(dx,dy)<4)return;
+      send('take',id);
+      drag.active=lifted=true;
+      button.style.cursor='grabbing';
+    }
+    const rate=1000/Math.max(13,e.timeStamp-drag.time);
+    drag.vx=.4*drag.vx+.6*dx*rate;drag.vy=.4*drag.vy+.6*dy*rate;
+    drag.x=e.clientX;drag.y=e.clientY;drag.time=e.timeStamp;
+    canvas.hand.style.transform='translate3d('+(drag.x-53)+'px,'+(drag.y-53)+'px,0)';
+    request();
+  });
+  function release(e){
+    if(e.pointerId!==drag?.key)return;
+    if(lifted){
+      if(e.timeStamp-drag.time>115)drag.vx=drag.vy=0;
+      send('put',id,drag);
+      canvas.hand.hidden=true;
+      button.style.cursor='';
+    }
+    drag=null;
+  }
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,release);
+  button.addEventListener('click',e=>{if(!lifted||!e.detail)send('dispatch',id)});
+}
+function buttons(parent,items,robots=false){
+  items.forEach(({x,y,w,h,hidden,name,duplicate},i)=>{
+    let button=parent.children[i+Number(robots)];
+    if(!button){
+      button=document.createElement('button');
+      button.type='button';
+      button.setAttribute('aria-label',name);
+      if(robots)draggable(button,i);
+      else{
+        if(duplicate){
+          button.tabIndex=-1;
+          button.style.zIndex='1';
+          button.addEventListener('pointerdown',e=>button.setPointerCapture(e.pointerId));
+        }
+        button.addEventListener('click',()=>send('scene',i));
+      }
+      parent.append(button);
+    }
+    if(robots&&drag?.id===i)return;
+    const hide=!!hidden||robots&&(y<-30||y>innerHeight+30||x<-15||x>innerWidth+15);
+    if(hide!==button.hidden)button.hidden=hide;
+    if(hide)return;
+    button.style.width=w+'px';button.style.height=h+'px';
+    if(robots)button.style.transform='translate3d('+(x-w/2)+'px,'+(y-h/2)+'px,0)';
+    else{button.style.left=x+'px';button.style.top=y+'px'}
+  });
 }
 
-document.body.classList.add('illustrated');
-start().catch(error=>{
-  document.body.classList.remove('illustrated');
-  console.error('The interactive landscape could not start.',error);
-});
+// At most one frame in flight. Coalesce pointer/scroll samples while
+// the GPU is busy, but keep every click, pickup and release in order.
+function tick(now){
+  frame=0;
+  if(!render||!layout||document.hidden)return;
+  // Idle animation can tick at 30 fps even on 120 Hz panels. Always
+  // respond to scrolling, layout and direct manipulation at the next frame.
+  if(!urgent&&!dirty&&!drag&&now>activeUntil&&now-last<31){request();return}
+  urgent=false;
+  if(drag?.active){
+    const edge=Math.min(91,Math.max(52,innerHeight*.106)),y=drag.y;
+    const v=Math.min(1,Math.max(0,(y-innerHeight+edge)/edge))-Math.min(1,Math.max(0,(edge-y)/edge));
+    if(v)window.scrollBy({top:v*1100*Math.min(.09,(now-last)/1000),behavior:'instant'});
+  }
+  last=now;
+  const data={layout:dirty?layout:null,top:panel.getBoundingClientRect().top,
+    caveTop:pit.pit.getBoundingClientRect().top,now,screen:innerHeight,point,
+    events:events.splice(0),reduced:reduced.matches};
+  dirty=false;waiting=true;render(data);
+}
+function show({surfaceReady,targets,robots,moving,cave}){
+  waiting=false;
+  if(canvas.day.classList.contains('live')!==surfaceReady){
+    canvas.day.style.visibility=surfaceReady?'visible':'hidden';
+    canvas.day.classList.toggle('live',surfaceReady);
+  }
+  if(cave){
+    if(cave.image){
+      const {width,height}=cave.image;
+      if(canvas.depths.width!==width)canvas.depths.width=width;
+      if(canvas.depths.height!==height)canvas.depths.height=height;
+      if(display.transferFromImageBitmap)display.transferFromImageBitmap(cave.image);
+      else{
+        display.globalCompositeOperation='copy';
+        display.drawImage(cave.image,0,0);
+        cave.image.close();
+      }
+    }
+    canvas.depths.style.transform='translate3d(0,'+cave.offset+'px,0)';
+  }
+  canvas.hand.hidden=!drag?.active;
+  buttons(controls,targets);
+  buttons(layer,robots,true);
+  if(moving||urgent||dirty||events.length)request();
+}
+
+let worker;
+function failed(error){
+  if(worker){
+    worker.onmessage=worker.onerror=null;
+    worker.terminate();worker=null;
+    console.warn('Falling back to the in-page renderer.',error);
+    for(const [key,node] of Object.entries(canvas)){
+      canvas[key]=node.cloneNode();
+      node.replaceWith(canvas[key]);
+    }
+    canvas.day.style.visibility='hidden';
+    canvas.day.classList.remove('live');
+    pit.replace(canvas.depths);
+    render=null;dirty=true;waiting=false;
+    start(false);
+  }else{
+    console.error('The interactive landscape could not start.',error);
+    render=null;canvas.day.hidden=true;pit.pit.hidden=true;controls.hidden=true;layer.hidden=true;
+    document.body.classList.remove('illustrated');
+  }
+}
+async function start(offscreen){
+  try{
+    if(offscreen){
+      worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
+      worker.onmessage=({data})=>{
+        if(data.refresh)return wake();
+        if(data.error)return failed(data.error);
+        if(data.ready){render=frame=>worker.postMessage(frame);request()}
+        else try{show(data)}catch(error){failed(error)}
+      };
+      worker.onerror=failed;
+      display=canvas.depths.getContext('bitmaprenderer')||canvas.depths.getContext('2d');
+      const buffers={day:canvas.day.transferControlToOffscreen(),hand:canvas.hand.transferControlToOffscreen()};
+      worker.postMessage({...buffers,mobile:layout.mobile},Object.values(buffers));
+    }else{
+      const {createEngine}=await import('./engine.js');
+      const paint=await createEngine({...canvas,mobile:layout.mobile},wake);
+      render=frame=>{try{show(paint(frame))}catch(error){failed(error)}};
+      request();
+    }
+  }catch(error){
+    if(offscreen&&!worker)return start(false);
+    failed(error);
+  }
+}
+start(typeof Worker!=='undefined'&&!!canvas.day.transferControlToOffscreen&&
+  typeof OffscreenCanvas!=='undefined'&&!!OffscreenCanvas.prototype.transferToImageBitmap);

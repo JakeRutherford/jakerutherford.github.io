@@ -2,7 +2,8 @@
 // are modelled in one right-handed space, Y up, with the lake at height 0.
 import * as T from "../assets/vendor/three.module.js";
 export {T};
-export const W=1672, sin=.315, cos=Math.sqrt(1-sin*sin), tau=2*Math.PI;
+export {W} from './dimensions.js';
+export const sin=.315, cos=Math.sqrt(1-sin*sin), tau=2*Math.PI;
 export const V=(...v)=>new T.Vector3(...v);
 export const at=(x,row,z)=>V(x,(610+z*sin-row)/cos,z);
 export const row=p=>610+sin*p.z-cos*p.y;
@@ -55,6 +56,19 @@ export function mesh(parent,geometry,material,shadow=true){
   const m=new T.Mesh(geometry,material);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);return m;
 }
 
+// Unit primitives are immutable. Reuse their vertices instead of building
+// a cylinder (including normals, UVs and indices) for every rung and twig.
+const cylinders=new Map(),spheres=new Map();
+function cylinder(n,open){
+  const key=2*n+Number(open);
+  if(!cylinders.has(key))cylinders.set(key,new T.CylinderGeometry(1,1,1,n,1,open));
+  return cylinders.get(key);
+}
+function sphere(n){
+  if(!spheres.has(n))spheres.set(n,new T.SphereGeometry(1,n,Math.ceil(n*.65)));
+  return spheres.get(n);
+}
+
 // Collect the small cuts of one rigid part into a single draw per material.
 // Separate normals on each face leave sharp creases even on thin sheets.
 const white=0xfff8e2,up=V(0,1,0),unit=new T.BoxGeometry(),q=new T.Quaternion();
@@ -86,20 +100,25 @@ export class Cuts{
   rod(a,b,r,k,mat,end=r,sides=8,open=false){
     const axis=b.clone().sub(a),len=axis.length();
     if(len<.001)return;
-    const geo=new T.CylinderGeometry(end,r,len,sides,1,open);
-    this.geo(geo,a.clone().lerp(b,.5),k,mat,undefined,q.setFromUnitVectors(up,axis.normalize()));
+    const mid=a.clone().lerp(b,.5),rot=q.setFromUnitVectors(up,axis.normalize());
+    if(end===r&&r>0)this.geo(cylinder(sides,open),mid,k,mat,V(r,len,r),rot);
+    else this.geo(new T.CylinderGeometry(end,r,len,sides,1,open),mid,k,mat,undefined,rot);
   }
   line(points,r,k=ivory,mat=paper){
     const n=points.length-1;
     for(let j=0;j<n;j++)this.rod(points[j],points[j+1],r,k,mat,r,4,true);
   }
-  disc(p,r,h,k,mat,rt=r,n=32){this.geo(new T.CylinderGeometry(rt,r,h,n),p,k,mat)}
-  ball(p,w,h,d,k,mat,n=12){this.geo(new T.SphereGeometry(1,n,Math.ceil(n*.65)),p,k,mat,V(w,h,d))}
+  disc(p,r,h,k,mat,rt=r,n=32){
+    if(rt===r&&r>0)this.geo(cylinder(n,false),p,k,mat,V(r,h,r));
+    else this.geo(new T.CylinderGeometry(rt,r,h,n),p,k,mat);
+  }
+  ball(p,w,h,d,k,mat,n=12){this.geo(sphere(n),p,k,mat,V(w,h,d))}
   ring(p,r,w,k,mat,n=40){this.geo(new T.TorusGeometry(r,w,5,n).rotateX(Math.PI/2),p,k,mat)}
   finish(parent,shadow=true){
     const parts=[];
     for(const [mat,b] of this.batches){
       const g=new T.BufferGeometry();
+      g.userData.paperCut=true;
       for(const [attr,data] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(attr,new T.Float32BufferAttribute(data,3));
       parts.push(mesh(parent,g,mat,shadow&&mat!==lamp));
     }

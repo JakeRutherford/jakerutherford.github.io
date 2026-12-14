@@ -1,11 +1,12 @@
 import {T,V,mesh,W} from "./craft.js";
 
-export function light(scene,renderer){
+export function light(scene,renderer,mobile){
   scene.background=new T.Color(0xc4e4fa);
   scene.add(new T.HemisphereLight(0xfff8f0,0xffdfba,1.49));
   const key=new T.DirectionalLight(0xfff1d9,4.74);
   key.target.position.set(830,75,35);key.position.set(-810,1640,938);
-  key.castShadow=true;key.shadow.mapSize.set(3072,3072);
+  const mapSize=mobile?1536:2560;
+  key.castShadow=true;key.shadow.mapSize.set(mapSize,mapSize);
   Object.assign(key.shadow.camera,{left:-1380,right:1380,top:1420,bottom:-1420,near:55,far:4500});
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias=-.000095;key.shadow.normalBias=.7;
@@ -31,7 +32,7 @@ export function light(scene,renderer){
   }),false);
   sky.frustumCulled=false;sky.renderOrder=-100;
   mesh(frame,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms,depthTest:false,depthWrite:false,
+    defines:{SAMPLES:mobile?9:16},uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
       uniform sampler2D base,bufferZ;uniform vec2 resolution;
@@ -53,12 +54,13 @@ export function light(scene,renderer){
         float seed=hash(gl_FragCoord.xy);
         vec3 col=texture2D(base,st).rgb;
         if(d<1.){
-          if(row<1020.){
+          if(row<1120.){
+            vec3 original=col;
             float angle=seed*3.14159;
             vec2 v=vec2(cos(angle),sin(angle));
             float shade=0.,edge=0.;
-            for(int i=0;i<16;i++){
-              float f=float(i)/16.;
+            for(int i=0;i<SAMPLES;i++){
+              float f=float(i)/float(SAMPLES);
               float stepSize=1.1+f*f*34./units;
               vec2 delta=v*stepSize/resolution;
               float a=(d-depth(st+delta))*6000.;
@@ -68,7 +70,7 @@ export function light(scene,renderer){
               if(i<4)edge+=smoothstep(4.,25.,max(-a,-b));
               v=mat2(-.73737,.67549,-.67549,-.73737)*v;
             }
-            col*=exp(-shade*.049*(1.-smoothstep(560.,680.,d*6000.-3000.)));
+            col*=exp(-shade*.049*16./float(SAMPLES)*(1.-smoothstep(560.,680.,d*6000.-3000.)));
             float dist=d*6000.-3000.;
             // The warm front light gives way to cooler blue sky between ridges.
             vec3 air=vec3(.73,.87,1.);
@@ -80,6 +82,9 @@ export function light(scene,renderer){
             col=max(vec3(0.),mix(vec3(lum),col,1.026));
             col+=vec3(1.,.81,.50)*edge*.014;
             col=mix(col,baseColour,mountain);
+            // Let ambient shade fade into the folded soil. The portrait
+            // lens sees grass on both sides of the old hard cutoff.
+            col=mix(col,original,smoothstep(991.,1120.,row));
           }
         }
         gl_FragColor=vec4(col,1.);
@@ -88,7 +93,15 @@ export function light(scene,renderer){
         gl_FragColor.rgb+=grain*(d==1.?.009:.017);
       }`
   }),false);
-  return (start,height,camera)=>{
+  let shadowTime=-1;
+  key.shadow.autoUpdate=false;
+  function render(start,height,camera,time,active){
+    // Update the sun at a lower cadence than pointer-driven movement.
+    // The paper itself and its contact shadows still move on every frame.
+    if(active||time===shadowTime||time-shadowTime>=.058||!key.shadow.map){
+      key.shadow.needsUpdate=true;
+      shadowTime=time;
+    }
     uniforms.lens.value.set(camera.isPerspectiveCamera?camera.near:0,camera.far,camera.position.z);
     renderer.getDrawingBufferSize(size);
     if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
@@ -97,5 +110,16 @@ export function light(scene,renderer){
     renderer.setRenderTarget(target);
     try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(null)}
     renderer.render(frame,flat);
+  }
+  render.release=()=>{
+    target.setSize(1,1);
+    key.shadow.map?.dispose();
+    key.shadow.map=null;
   };
+  render.prepare=camera=>{
+    renderer.compile(frame,flat);
+    renderer.setRenderTarget(target);
+    try{renderer.compile(scene,camera)}finally{renderer.setRenderTarget(null)}
+  };
+  return render;
 }

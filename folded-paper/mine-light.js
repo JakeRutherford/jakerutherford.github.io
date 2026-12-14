@@ -1,14 +1,16 @@
 import {T,V,mesh} from './craft.js';
 
-// One viewport-sized render target for the entire descent. A shifted
+// One buffered render target for the entire descent. A shifted
 // perspective keeps the cut plane locked to the page, while objects
 // in front and behind have genuine perspective and occlude one another.
-export function illumination(canvas,scene){
-  const renderer=new T.WebGLRenderer({canvas,alpha:true,premultipliedAlpha:false,antialias:false,powerPreference:'high-performance'});
+export function illumination(canvas,scene,mobile){
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,premultipliedAlpha:false,antialias:false,powerPreference:'default'});
+  renderer.debug.checkShaderErrors=false;
   const camera=new T.PerspectiveCamera(40,1,400,5500);
   const main=new T.DirectionalLight(0xffe1ac,3.38);
   main.castShadow=true;
-  main.shadow.mapSize.set(2048,2048);main.shadow.normalBias=1.13;main.shadow.bias=-.00022;
+  const mapSize=mobile?1024:1536;
+  main.shadow.mapSize.set(mapSize,mapSize);main.shadow.normalBias=1.13;main.shadow.bias=-.00022;
   const fill=new T.DirectionalLight(0xa3e7ff,1.29);
   fill.position.set(400,350,-1100);
   const lamps=[0,1,2].map(()=>new T.PointLight(0xffc071,84500,533,2));
@@ -23,7 +25,7 @@ export function illumination(canvas,scene){
     stairwell:{value:new T.Vector2()},
     joinLine:{value:new T.Vector4()},resolution:{value:resolution},pixel:{value:1}};
   // Short-range contact shadows in the folds and along rock seams.
-  const shader=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
+  const shader=new T.ShaderMaterial({defines:{SAMPLES:mobile?7:12},uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 st;
@@ -38,15 +40,15 @@ export function illumination(canvas,scene){
       vec3 base=texture2D(colour,st).rgb;
       vec2 dir=vec2(cos(grain*3.142),sin(grain*3.142));
       float dark=0.,edge=0.;
-      for(int i=0;i<12;i++){
-        float k=float(i)/12.,size=1.25*pixel+k*k*59.;
+      for(int i=0;i<SAMPLES;i++){
+        float k=float(i)/float(SAMPLES),size=1.25*pixel+k*k*59.;
         vec2 offset=size*dir/pixel/resolution;
         float a=d-z(st-offset),b=d-z(st+offset);
         dark+=max(0.,occlude(a/size)+occlude(b/size));
         if(i<2)edge+=smoothstep(8.,43.,max(-a,-b));
         dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
       }
-      base*=exp(-.086*dark);
+      base*=exp(-.086*dark*12./float(SAMPLES));
       base+=vec3(.8,.53,.31)*edge*.018;
       // Only the back wall blends into the layers of earth. Keep the
       // entrance and its flying robots solid up to the meadow.
@@ -62,32 +64,34 @@ export function illumination(canvas,scene){
       float crease=abs(fract(.0035*x)-.5)+.43*abs(fract(.0102*x+.37)-.5);
       float wall=smoothstep(joinLine.w*(.33-crease),joinLine.w*(.94-.45*crease),page);
       float foreground=1.-smoothstep(joinLine.z+18.,joinLine.z+41.,d);
-      gl_FragColor=vec4(base,max(wall,foreground));
+      // No distant rock or depth-buffer noise may darken the lawn.
+      float cover=smoothstep(-2.50*joinLine.w,-1.95*joinLine.w,page);
+      gl_FragColor=vec4(base,max(wall,foreground)*cover);
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(grain-.5)*.028;
     }`});
   mesh(post,new T.PlaneGeometry(2,2),shader,false).frustumCulled=false;
-  return ({width,centre,span,rows,edge,ratio:scale},w,h)=>{
+  function draw({width,centre,middle,span,viewSpan,rows,edge,ratio:scale},w,h,dpr){
     const dist=width===900?2440:1910,rise=dist*.39;
-    const ratio=Math.min(window.devicePixelRatio||1,1.7,Math.sqrt(2300000/(w*h)));
+    const ratio=Math.min(dpr,mobile?1.55:1.6,Math.sqrt((mobile?1240000:2750000)/(w*h)));
     const cw=Math.round(w*ratio),ch=Math.round(h*ratio);
     if(cw!==target.width||ch!==target.height){
       renderer.setSize(cw,ch,false);target.setSize(cw,ch);
       resolution.set(cw,ch);
     }
     uniforms.pixel.value=width/cw;
-    uniforms.joinLine.value.set(centre-span*.5-edge,span,dist,109*scale);
+    uniforms.joinLine.value.set(middle-span*.5-edge,span,dist,109*scale);
     if(width===900)uniforms.stairwell.value.set(rows[2]-edge,rows[3]-edge);
     else uniforms.stairwell.value.set(0,0);
     camera.position.set(width*.5,rise-centre,dist);
     camera.fov=2*Math.atan(span/(2*dist))*180/Math.PI;
     camera.aspect=width/span;camera.updateProjectionMatrix();
-    camera.projectionMatrix.elements[9]=-2*rise/span;
+    camera.projectionMatrix.elements[9]=-2*(rise+middle-centre)/span;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     // Hold the sun in place over the opening. Farther down, let it
     // follow the viewport without sliding the edge across a visible room.
-    const lightCentre=Math.max(span*.5+edge,centre);
-    const box=main.shadow.camera,range=Math.max(1400,.65*span+655);
+    const lightCentre=Math.max(viewSpan*.5+edge,centre);
+    const box=main.shadow.camera,range=Math.max(1400,.65*viewSpan+655);
     main.target.position.set(width*.5,-lightCentre,-55);
     main.position.copy(main.target.position).add(V(-680,1150,876).normalize().multiplyScalar(range+1170));
     Object.assign(box,{left:-range,right:range,top:range,bottom:-range,near:.1,far:5400});
@@ -97,10 +101,22 @@ export function illumination(canvas,scene){
       const i=sorted[k],side=width===1600&&(i===1||i===4)?-1:1;
       l.position.set((width===900?68:800)+side*418,145-rows[i],-61);
       l.color.set([0x85e7ff,0xffad57,0x88dbff,0xffdb75,0xffc47c,0xffad61][i]);
-      l.intensity=118000*(1-T.MathUtils.smoothstep(Math.abs(centre-rows[i]),span*.5+50,span*.5+520));
+      l.intensity=118000*(1-T.MathUtils.smoothstep(Math.abs(centre-rows[i]),viewSpan*.5+50,viewSpan*.5+520));
     });
     renderer.setRenderTarget(target);
     try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(null)}
     renderer.render(post,flat);
+  }
+  draw.release=()=>{
+    target.setSize(1,1);
+    main.shadow.map?.dispose();
+    main.shadow.map=null;
   };
+  draw.prepare=()=>{
+    const finish=renderer.compileAsync(post,flat);
+    renderer.setRenderTarget(target);
+    try{return Promise.all([finish,renderer.compileAsync(scene,camera)])}
+    finally{renderer.setRenderTarget(null)}
+  };
+  return draw;
 }

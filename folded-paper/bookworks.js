@@ -130,6 +130,7 @@ function printingPress(g,{tube,beacon,halo}){
     c.rod(V(0,1,-9),V(0,-15,-9+sign*6.5),1.5,vermilion);
   c.box(V(0,-10,-9),1.2,2,9,vermilion);
   const [type]=c.finish(proof,false);
+  type.geometry.attributes.position.setUsage(T.DynamicDrawUsage);
   const rest=type.geometry.attributes.position.array.slice();
   const pages=[type,type.clone()];
   pages[1].geometry=type.geometry.clone();proof.add(pages[1]);

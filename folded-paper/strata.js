@@ -8,7 +8,7 @@ export function strata(scene,{bank}){
   const inks=[0xb4a049,0x8c813b,0xa57440,0x835237,0x653c28,0x574337,0x3d3435,0x302a2e,0x222028,0x15161b,0x101115,0x0d0e10];
   const edge=new Cuts();
   let last;
-  for(let i=0;i<=41;i++){
+  for(let i=-21;i<=63;i++){
     const x=-100+44*i;
     const p=bank(x,5);
     const base=at(x,1300,p.z-1);

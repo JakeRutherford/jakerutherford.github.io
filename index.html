@@ -16,9 +16,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23142f42'/%3E%3Cpath fill='%23fff4d9' d='M4 7 37 18 23 23 18 34Z'/%3E%3Cpath fill='%23ff7540' d='m4 7 19 16-5 11 1-11Z'/%3E%3Cpath fill='%23f2bf74' d='m4 7 33 11-14 5Z'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="folded-paper/paper-stock.webp" as="image">
   <link rel="stylesheet" href="site.css">
-  <link rel="modulepreload" href="assets/vendor/three.module.js">
   <script type="module" src="folded-paper/main.js"></script>
 </head>
 <body id="top">
@@ -27,7 +25,9 @@
     <section id="about" aria-label="Introduction">
       <div class="landscape" role="img" aria-label="A folded-paper mountain lake. A train crosses the viaduct, a skiff collects water and small robots load a paper glider with wildflower seeds.">
         <picture>
+          <source type="image/webp" media="(max-width: 760px)" srcset="assets/portrait.webp" width="754" height="1659">
           <source media="(max-width: 760px)" srcset="assets/meadow-portrait.jpg" width="1431" height="2083">
+          <source type="image/webp" srcset="assets/panorama.webp" width="2520" height="1120">
           <img src="assets/meadow.jpg" width="1672" height="1300" alt="" fetchpriority="high">
         </picture>
       </div>

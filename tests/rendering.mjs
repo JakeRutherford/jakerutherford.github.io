@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {T,V,Cuts,at} from '../folded-paper/craft.js';
+import {bottom,caveFrame,fieldWidth,join,rim,W} from '../folded-paper/dimensions.js';
+import {makePaper} from '../folded-paper/scene.js';
+import {packPaper} from '../folded-paper/buffers.js';
+
+const close=(a,b,epsilon=1e-5)=>assert.ok(Math.abs(a-b)<epsilon,`${a} differs from ${b}`);
+
+test('A wide camera keeps the foreground, summit and the cave on the same scale',()=>{
+  const world=makePaper({},new T.Texture(),false);
+  for(const [w,h] of [[1024,600],[1280,720],[1440,900],[1920,1080],[2560,1080],[3440,1080],[3840,1080]]){
+    const sky=w/h>=3.25?Math.max(140,Math.min(224,h*.13)):Math.max(153.6,Math.min(264,h*.22));
+    const paper=Math.min(w,Math.max(.465*w,(h-sky)*W/885));
+    const height=sky+paper*.65,field=fieldWidth(w,paper*.65,false),px=w/field;
+    world.resize({w,h:height,field,mobile:false});
+    const {camera}=world;
+    camera.updateMatrixWorld();
+    const projected=p=>{
+      const v=p.project(camera);
+      return {x:(v.x+1)*w/2,y:(1-v.y)*height/2};
+    };
+    const peak=projected(at(1117,136,-1000));
+    const mouth=projected(at(W/2,rim,1205));
+    const lip=projected(at(W/2,995,1335));
+    assert.ok(peak.y>sky&&lip.y<=h);
+    close(mouth.x,w/2);
+    const section=join(1600,field);
+    const edge=height-.077*paper;
+    close(edge-(section.edge-section.lip)*w/1600,mouth.y);
+    close(height-(bottom-rim)*px,mouth.y);
+    close(projected(at(W,0,20)).x-projected(at(0,0,20)).x,paper);
+    assert.ok(camera.left>=-1028&&camera.right<=2698);
+  }
+});
+
+test('The cave buffer covers a phone scroll, with the focal plane pinned to the document',()=>{
+  for(const [w,h,mobile] of [[393,852,true],[375,667,true],[1280,720,false]]){
+    const unit=w/(mobile?900:1600),dist=mobile?2440:1910;
+    const plan={unit,h:13000,canvasHeight:Math.round(h*1.6)};
+    const bottom=plan.h*unit;
+    for(let top=200;top>h-bottom-1;top-=75.357){
+      const {offset,span,middle,centre}=caveFrame(plan,top);
+      assert.ok(offset<=Math.max(0,-top-.29*h)+1);
+      assert.ok(offset+plan.canvasHeight>=Math.min(bottom,-top+1.29*h)-1);
+      // Independently project two depths through Three, then compare them
+      // with the screen positions used for the draggable robot controls.
+      const camera=new T.PerspectiveCamera(2*Math.atan(span/(2*dist))*180/Math.PI,w/(unit*span),400,5500);
+      const rise=dist*.39;
+      camera.position.set(0,rise-centre,dist);camera.updateMatrixWorld();
+      camera.projectionMatrix.elements[9]=-2*(rise+middle-centre)/span;
+      for(const z of [0,205]){
+        const y=centre+43;
+        const v=V(0,-y,z).project(camera);
+        close(offset+(1-v.y)*plan.canvasHeight/2,(centre+(y-centre+.39*z)/(1-z/dist))*unit);
+      }
+    }
+  }
+});
+
+test('Packing preserves creases, bright ink and moving vertices',()=>{
+  const scene=new T.Scene(),c=new Cuts();
+  c.box(V(),17,31,9,new T.Color(1.2,.454,.002));
+  c.ball(V(1,5,7),16,7,4,0xffdea8);
+  const [model]=c.finish(scene),g=model.geometry;
+  const moving=model.clone();
+  moving.geometry=g.clone();
+  moving.geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+  scene.add(moving);
+  const before=g.clone();
+  packPaper(scene);
+  assert.equal(moving.geometry.index,null);
+  for(let j=0;j<g.index.count;j++){
+    const i=g.index.getX(j);
+    for(const [attr,error] of [['position',1e-7],['normal',.004],['color',.001]]){
+      for(const axis of ['getX','getY','getZ']){
+        close(g.attributes[attr][axis](i),before.attributes[attr][axis](j),error);
+      }
+    }
+  }
+  const bytes=a=>Object.values(a.attributes).reduce((sum,b)=>sum+b.array.byteLength,a.index?.array.byteLength??0);
+  assert.ok(bytes(g)<bytes(before)*.6);
+  const indices=g.index;
+  packPaper(scene);
+  assert.equal(g.index,indices);
+});

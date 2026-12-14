@@ -82,7 +82,7 @@ export function planting(ledges){
 // An arched leaf tapers to a single attachment in the grass. The two
 // wings are folded away from a scored midrib. The roll at the point
 // narrows on tight bends, so it cannot fold through its own underside.
-function blade(c,bed,base,reach,rise,turn,width,tint,skew){
+export function blade(c,bed,base,reach,rise,turn,width,tint,skew){
   const curve=new T.CubicBezierCurve3(V(),V(.04*reach,1.06*rise,0),
     V(.53*reach,1.34*rise,skew*.4),V(reach,turn,skew));
   const ribs=[],boxes=[],n=rise>55?16:9;

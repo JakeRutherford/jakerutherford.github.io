@@ -53,7 +53,7 @@ function bluebell(c,bed,p,dx,h,size){
   return true;
 }
 
-function blossom(scene,bed,p,size,h,tint,n,tilt,r){
+export function blossom(scene,bed,p,size,h,tint,n,tilt,r){
   const tip=V(size*(r()-.5)*.39,h,0);
   const mid=tip.clone().multiplyScalar(.59).add(V(5,0,-2));
   if(!bed.flower(p,mid,tip,size))return;
@@ -153,7 +153,9 @@ export function garden(scene,{bank,village},actions,world,ledges){
   const bed=planting(ledges);
   const c=new Cuts(),flowers=wildflowers(scene,c,bank,bed);
   world.walkable=bed.walkable;
-  world.flowers=flowers;
+  // The outer borders are decorative, outside the gardeners' work area.
+  world.flowers=flowers.slice();
+  world.borders=flowers;
   const foot=village(499,1.45);foot.y+=3;
   const stem=group(scene,foot);
   c.disc(V(0,2,0),31,9,ink,undefined,25);c.ring(V(0,6,0),26,2.3,gold,foil);

@@ -34,7 +34,17 @@ function terrain(c,defs,colours,step,seed,rise){
       c.quad(a.clone().add(lift),b.clone().add(lift),b.clone().lerp(e,.021).add(lift),a.clone().lerp(d,.021).add(lift),0xffe4a2);
     }
   }
+  // Continue the same cut sheets past the two camera edges. Decay the
+  // slope towards the front so the lip remains level across the panorama.
   const surface=(x,t)=>{
+    if(seed===740&&(x< -100||x>1748)){
+      const end=x<0?-100:1748,d=Math.abs(x-end);
+      const p=surface(end,t);
+      const rise=(1-t/5)*(x<0?52:129)*S(d,0,427);
+      p.x=x;
+      p.y+=rise+S(d,0,170)*(8*Math.sin(d*.024+t)+15*Math.sin(d*.012-t*.63));
+      return p;
+    }
     const i=Math.floor((x+100)/step),u=(x+100)/step-i;
     const j=Math.min(Math.floor(t),layers.length-2),v=t-j;
     const a=layers[j][i],b=layers[j][i+1],d=layers[j+1][i],e=layers[j+1][i+1];
@@ -59,7 +69,7 @@ function meadow(c,surface,far){
   }
   for(let j=0;j<grass.length;j++){
     let last;
-    for(let x=-76;x<=1772;x+=14){
+    for(let x=far?-76:-1028;x<=(far?1772:2700);x+=14){
       const u=along(x,j),v=along(x,j+1);
       const first=surface(x,u),end=surface(x,v);
       const swing=1.09+.21*Math.sin(.014*x+j*2.8)+.12*Math.cos(.023*x-j*.89);

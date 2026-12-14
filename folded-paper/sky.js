@@ -213,7 +213,7 @@ function contrail(scene,life,width,opacity){
 function cirrus(scene){
   const layers=[],c=new Cuts(),rnd=random(779);
   // Scalloped paper cut-outs with a second, cooler fold along the foot.
-  for(const [x,y,w,h] of [[240,209,262,23],[581,231,156,11],[1523,172,301,26],[1721,216,156,14],[793,141,176,12]]){
+  for(const [x,y,w,h] of [[240,209,262,23],[581,231,156,11],[1523,172,301,26],[1721,216,156,14],[793,141,176,12],[-335,171,272,21],[2250,112,232,13],[2580,148,190,16],[-821,211,347,24]]){
     const cloud=group(scene,at(x,y,-1510));
     const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,opacity:.47,depthWrite:false});
     let last;
@@ -229,7 +229,7 @@ function cirrus(scene){
     }
     c.finish(cloud,false);layers.push({cloud,x,v:1.15+1.4*rnd()});
   }
-  return t=>{for(const a of layers)a.cloud.position.x=(a.x+320+t*a.v)%2350-320};
+  return t=>{for(const a of layers)a.cloud.position.x=(a.x+1250+t*a.v)%4200-1250};
 }
 
 export function sky(scene,actions,world){
@@ -248,7 +248,9 @@ export function sky(scene,actions,world){
   return (t,p,dt)=>{
     turbines(t,p,dt);launch(t);clouds(t);
     for(const [i,v] of fleet.entries()){
-      v.phase=(v.phase+dt/v.duration)%1;
+      // Keep the original speed and launch timing. Turn around beyond even the widest frame.
+      v.phase+=dt/v.duration;
+      if(v.phase>=1.43)v.phase-=1.86;
       const f=v.phase,x=835+v.dir*(f-.5)*2240;
       const z=v.z+56*Math.sin(tau*f);
       const r=v.height-(world.portrait&&i<3?185:0)+(i?8:14)*Math.cos(f*tau+.7)-24*(1-S(Math.abs(x-1326),38,196));

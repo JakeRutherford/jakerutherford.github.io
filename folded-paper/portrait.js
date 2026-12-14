@@ -4,7 +4,7 @@ import {rim} from './opening.js';
 // In portrait the meadow occupies the same width as a floor of the cave.
 // Keep its trail end at 1:1 in scene units. Looking down the lake from
 // here fits the wider railway and the village in the same field of view.
-export const portraitWidth=954;
+export {portraitWidth} from './dimensions.js';
 const depth=1205,focus=2350,slope=.45,lateral=.071;
 const eye=at(W/2-focus*lateral,rim-focus*slope,depth+focus);
 const horizon=rim-focus*(sin+slope);

@@ -3,10 +3,10 @@ const {sin,cos}=Math;
 
 // Each bough has a valley fold and two scored peaks. The lighter edge
 // wraps down around the thickness of the card at the lifted tips.
-function boughs(c,p,h,tint,tiers,animate){
+function boughs(c,p,h,tint,tiers,animate,outer){
   const large=h>400;
-  const sectors=5,steps=large?10:6;
-  const profile=[0,.23,.39,.54,.66,.76,.84,.91,.953,.982,1];
+  const sectors=5,steps=large&&!outer?10:6;
+  const profile=outer?[0,.37,.61,.78,.88,.95,1]:[0,.23,.39,.54,.66,.76,.84,.91,.953,.982,1];
   const trunk=h*.026;
   c.rod(p.clone().add(V(0,-24,0)),p.clone().add(V(0,h*.71,0)),trunk,0x694727,undefined,h*.009,8);
   for(let j=0;j<=4;j++){
@@ -37,7 +37,7 @@ function boughs(c,p,h,tint,tiers,animate){
       const z=u*sin(a);
       const point=V(u*cos(a),y-.54*z*.332,.46*z);
       // Follow the rock silhouette, leaving a few slivers of bark.
-      if(j<2&&h>300){
+      if(!outer&&j<2&&h>300){
         const x=p.x+point.x;
         const stop=x<150?601:x<315?601+.48*(x-150):x<610?680+.19*(x-315):756;
         const excess=row(axis)+.315*point.z-.949*point.y-stop;
@@ -69,8 +69,8 @@ function boughs(c,p,h,tint,tiers,animate){
   }
 }
 
-function spruce(c,p,h,k,tiers,animated){
-  if(animated)return boughs(c,p,h,k,tiers,animated);
+export function spruce(c,p,h,k,tiers,animated,outer=false){
+  if(animated)return boughs(c,p,h,k,tiers,animated,outer);
   const count=h>42?10:7;
   if(h>41)c.rod(p.clone().add(V(0,-5,0)),p.clone().add(V(0,h*.7,0)),h*.042,0x573d20,undefined,h*.014,5);
   for(let j=0;j<tiers;j++){
@@ -149,7 +149,7 @@ export function forest(scene,{hill,cliff,village,bank}){
   // Stagger the crowns front-to-back. The lower tiers need room to
   // swing past one another and behind the near edge of the outcrops.
   const edges=[];
-  for(const [x,t,h,z] of [[41,1.31,887,503],[203,.56,618,273],[315,.82,431,437],
+  for(const [x,t,h,z] of [[41,1.31,848,503],[203,.56,618,273],[315,.82,431,437],
     [433,.67,271,767],[537,.51,170,808],[576,.71,131,759],
     [1661,.79,314,587],[1289,.79,121,604],[1327,.69,92,531]]){
     const p=at(x,row(bank(x,t)),z);
