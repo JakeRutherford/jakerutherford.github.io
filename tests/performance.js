@@ -30,8 +30,14 @@ async function run([name,browser,width,height,deviceScaleFactor]){
           this.addEventListener('message',({data})=>{
             if(data.error)stats.error=data.error;
             if(!data.robots)return;
-            if(!stats.frames.length)stats.firstCave=!!data.cave?.image;
-            stats.frames.push(performance.now());
+            const now=performance.now();
+            if(!stats.frames.length){
+              stats.firstCave=!!data.cave?.image;
+              stats.startX=data.robots.map(robot=>robot.x);
+            }else if(!stats.motion&&data.robots.some((robot,i)=>Math.abs(robot.x-stats.startX[i])>.1)){
+              stats.motion=now;
+            }
+            stats.frames.push(now);
           });
         }
         postMessage(data,...args){
@@ -43,8 +49,10 @@ async function run([name,browser,width,height,deviceScaleFactor]){
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.stats.frames.length>=12||window.stats.error,null,{timeout:15000});
     const result=await page.evaluate(async()=>{
-      const {frames,error,firstCave}=window.stats;
+      const {frames,error,firstCave,motion}=window.stats;
       if(error)throw Error(error);
+      const initial=frames.filter(t=>t>=motion);
+      const worst=Math.max(...initial.slice(1).map((t,i)=>t-initial[i]));
       async function sample(scroll){
         const start=performance.now(),from=frames.length;
         await new Promise(resolve=>{
@@ -67,7 +75,7 @@ async function run([name,browser,width,height,deviceScaleFactor]){
       const cave=document.querySelector('.paper-depths canvas');
       const full=cave.height;
       scrollTo({top:0,behavior:'instant'});
-      return {start:frames[0],firstCave,idle:idle.fps,scroll:scroll.fps,p95:scroll.p95,full};
+      return {start:frames[0],firstCave,motion,worst,idle:idle.fps,scroll:scroll.fps,p95:scroll.p95,full};
     });
     await page.waitForFunction(full=>document.querySelector('.paper-depths canvas').height<full,result.full,{timeout:3000});
     // Simulate the Page Visibility event without relying on the test
@@ -86,11 +94,13 @@ async function run([name,browser,width,height,deviceScaleFactor]){
     });
     await page.waitForFunction(n=>window.stats.frames.length>n+3,frozen,{timeout:3000});
     assert.deepEqual(errors,[]);
-    const {start,firstCave,idle,scroll,p95}=result;
-    console.log(name,Math.round(start)+' ms to first frame,',idle.toFixed(1)+' fps idle,',
+    const {start,firstCave,motion,worst,idle,scroll,p95}=result;
+    console.log(name,Math.round(start)+' ms to first frame,',Math.round(motion)+' ms to motion,',
+      Math.round(worst)+' ms largest initial motion gap,',idle.toFixed(1)+' fps idle,',
       scroll.toFixed(1)+' fps scrolling,',p95.toFixed(1)+' ms p95 gap');
     assert.ok(firstCave,'The first landscape and visible entrance must arrive together');
-    assert.ok(!local||start<1000,'Local startup took over one second');
+    assert.ok(motion&&worst>0&&worst<100,'Actors did not move smoothly after handoff');
+    assert.ok(!local||motion<1000,'Local startup took over one second');
     assert.ok(idle>=27&&idle<=32,'Expected about 30 idle frames per second');
     assert.ok(scroll>=50&&p95<35,'Scroll rate or frame gaps missed the target');
   }finally{await app.close()}

@@ -100,10 +100,12 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
       }
     }
     const moving=!reduced||t<playUntil||world.playingAction;
-    // Don't turn time spent on the first GPU uploads into a leap in the
-    // first few poses as the poster dissolves.
+    // The first timestamp precedes the initial uploads. Start the clock
+    // on the first request after the poster hands off to the real canvas,
+    // so that upload time cannot advance the actors and then freeze them.
     const dt=moving&&last?Math.min(t<.22?1/30:.09,(now-last)/1000):0;
-    last=now;t+=dt;state.t=t;state.dt=dt;
+    last=surfaceReady||!visible?now:0;
+    t+=dt;state.t=t;state.dt=dt;
     net.step(t,dt);
     if(visible){
       dayUsed=now;

@@ -10,7 +10,9 @@ before running the scene and layout tests.
 Test an unobstructed, hardware-accelerated browser on a 60 Hz or faster machine.
 Use WebKit at 390 × 844 and 1920 × 860, plus Chrome at 1280 × 720.
 
-- Deliver the first surface and cave entrance together within one second on localhost.
+- Deliver the first surface and cave entrance together and start movement within
+  one second on localhost. Check robot positions in the first 12 frames and allow
+  no gap of 100 ms or longer once the robots start moving.
   Report startup on the live site separately because it includes network time.
 - Deliver at least 50 frames per second during a 1,200 px descent over 2.2 seconds.
   Keep the 95th percentile of gaps between delivered frames below 35 ms.
