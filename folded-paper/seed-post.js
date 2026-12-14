@@ -196,101 +196,95 @@ export function seedPost(scene,{bank,village},actions,world){
       return true;
     }};
   bays[1].ready=true;
-  const resetTime=1.4;
-  let departed=-20,loading,loadedAt=0,requested=false;
-  const launch={name:'Seed glider',z:pad.z,x:pad.x,y:row(pad),w:160,h:122,
-    run(){requested=true}};
-  actions.push(launch);
+  const {root,fold}=glider(scene);
+  const cargo=bays[0].load.clone();
+  cargo.name='Airborne seeds';
+  cargo.visible=false;
+  cargo.position.set(0,-16,0);
+  root.add(cargo);
 
-  // Keep a separate aircraft on the rails while the others are out.
-  // Even continuous taps cannot allocate more planes or interrupt a pass.
-  const planes=Array.from({length:1+Math.ceil(flightTime/resetTime)},()=>{
-    const plane=glider(scene);
-    const cargo=bays[0].load.clone();
-    cargo.name='Airborne seeds';
-    cargo.visible=false;
-    plane.root.add(cargo);
-    const target={name:'Flying glider',moving:true,hidden:true,duplicate:true,minSize:24,
-      run(t){plane.bank=t;requested=true}};
-    actions.push(target);
-    return Object.assign(plane,{target,cargo,bank:-10,route:null});
-  });
-  let docked=planes[0];
+  let departed=-20,route,sowing,banked=-10,requested=false;
+  let loading,feed=0,untilAuto=4.5;
+  // A single flight at a time. Tapping in the air rolls the wings
+  // without queuing another launch behind the visitor's back.
+  function bankWings(t){
+    if(t-banked>=.87)banked=t;
+  }
+  const launch={name:'Seed glider',z:pad.z,x:pad.x,y:row(pad),w:160,h:122,duration:12,
+    run(t){if(route)bankWings(t);else requested=true}};
+  const target={name:'Flying glider',moving:true,hidden:true,duplicate:true,minSize:24,run:bankWings};
+  actions.push(launch,target);
 
   function depart(t,supplied){
     if(supplied){
       loading.ready=false;
       loading=null;
+      feed=0;
       post.podsFlown++;
     }
-    docked.route=flight(post.departures++,field.altitude);
-    docked.start=departed=t;
-    docked.cargo.visible=true;
-    docked.root.visible=true;
-    docked.sowing=field.send(t,docked.route,flightTime,supplied);
-    docked=planes.find(plane=>!plane.route);
+    route=flight(post.departures++,field.altitude);
+    departed=t;
+    cargo.visible=true;
+    sowing=field.send(t,route,flightTime,supplied);
     requested=false;
+    // Each launch, including a tap, buys a full quiet spell. Visit less
+    // often as the meadow fills. After that, only fly actual deliveries.
+    untilAuto=field.coverage===1?40:15+7*field.coverage+2*sin(post.departures*2.4);
   }
 
-  function fly(plane,t){
-    const {route,root,start,target,cargo}=plane;
-    const f=(t-start)/flightTime;
-    if(f>=1){
-      root.visible=cargo.visible=false;
-      target.hidden=true;
-      plane.route=null;
-      return;
-    }
+  function fly(t){
+    const f=(t-departed)/flightTime;
     const v=route.getTangentAt(f);
-    const bank=sin(PI*S(t-plane.bank,0,.87));
+    const roll=sin(PI*S(t-banked,0,.87));
     const previous=root.position.x;
+    root.visible=true;
     root.position.copy(route.getPointAt(f));
-    if(!plane.sowing)field.breeze(t,previous,root.position.x);
+    if(!sowing)field.breeze(t,previous,root.position.x);
     root.rotation.set(Math.asin(v.y),Math.atan2(-v.x,-v.z),
-      -.82*sin(f*PI*3.5)*S(f,0,.16)+bank*1.12,'YXZ');
+      -.82*sin(f*PI*3.5)*S(f,0,.16)+roll*1.12,'YXZ');
     const size=1-.62*S(f,.02,.64);
     root.scale.setScalar(size);
-    plane.fold(.08*(1-S(f,0,.13))+.22*bank);
-    cargo.position.set(0,-16,0);
+    fold(.08*(1-S(f,0,.13))+.22*roll);
     // Once the meadow is full the plane keeps its load for the next valley.
-    cargo.scale.setScalar(.62*(plane.sowing?S(root.position.x,390,756):1));
+    cargo.scale.setScalar(.62*(sowing?S(root.position.x,390,756):1));
     const {x,z}=root.position;
     Object.assign(target,{hidden:f<.047||f>.82,x,y:row(root.position),z,w:115*size,h:84*size});
   }
 
   return (t,p,dt,still)=>{
     irrigate(t,world.irrigation.nursery);
-    for(const plane of planes)if(plane.route)fly(plane,t);
-    // A cartridge in transit keeps moving along the runner if the visitor
-    // sends the waiting plane early. The next plane takes that cartridge.
-    const elapsed=t-departed;
-    if(!loading&&elapsed>.48){
-      loading=bays.find(b=>b.ready);
-      loadedAt=t;
-    }
-    const feed=S(t-loadedAt,0,1.05);
-    const supplied=!!loading&&feed===1;
-    const due=post.departures===0?t>=2:elapsed>=(supplied?6.4:9);
-    if(!still&&elapsed>=resetTime&&(requested||due&&world.automaticFlights!==false)){
-      const plane=docked;
-      depart(t,supplied);
-      fly(plane,t);
-    }
+    const reload=t-departed-flightTime;
+    if(reload>=0)route=null;
+    if(!loading&&reload>=0)loading=bays.find(b=>b.ready);
+    // An early tap sends the glider with nursery seeds. Any cartridge
+    // still on the runner rolls back to its bay until the rails rise.
+    if(loading)feed=T.MathUtils.clamp(feed+(route?-dt:dt)/1.05,0,1);
+    const supplied=feed===1;
+    const automatic=!still&&world.automaticFlights!==false;
+    if(automatic)untilAuto-=dt;
+    const due=supplied?untilAuto<=0:field.coverage<1&&untilAuto<=-2;
+    if(!still&&reload>=.75&&(requested||automatic&&due))depart(t,supplied);
 
-    const u=t-departed;
-    lift(S(u,.1,.39)*(1-S(u,.54,1.09)));
-    const rise=S(u,.38,1.05);
-    docked.root.visible=rise>0;
-    docked.root.position.copy(pad);
-    docked.root.position.y-=139*(1-rise);
-    docked.root.scale.setScalar(1);
-    docked.root.rotation.set(pitch*rise,yaw,0,'YXZ');
-    const hover=p?1-S(Math.hypot(p.x-launch.x,p.y-launch.y),22,112):0;
-    docked.fold(1-S(u,.83,resetTime)*(.92-.18*hover*(.5+.5*sin(4*t))));
+    if(route){
+      lift(S(t-departed,.1,.39));
+      fly(t);
+    }else{
+      lift(1-S(reload,.16,.74));
+      target.hidden=true;
+      cargo.visible=false;
+      const rise=S(reload,0,.75);
+      root.visible=rise>0;
+      root.position.copy(pad);
+      root.position.y-=139*(1-rise);
+      root.scale.setScalar(1);
+      root.rotation.set(pitch*rise,yaw,0,'YXZ');
+      const hover=p?1-S(Math.hypot(p.x-launch.x,p.y-launch.y),22,112):0;
+      fold(1-S(reload,.45,1.1)*(.92-.18*hover*(.5+.5*sin(4*t))));
+    }
     for(const b of bays){
       b.load.visible=b.ready;
       if(!b.ready)continue;
-      const f=b===loading?feed:0;
+      const f=b===loading?S(feed,0,1):0;
       b.load.position.copy(b.route.getPointAt(f));
       b.load.scale.setScalar(1-.38*f);
     }

@@ -11,7 +11,7 @@ import {garden} from "./bloom.js";
 import {harbour} from './harbour.js';
 import {crew} from './crew.js';
 import {lake,falls} from "./water.js";
-import {T,W,cos,sin,S,V} from "./craft.js";
+import {T,W,cos,sin,S,V,row} from "./craft.js";
 import {portraitCamera,portraitWidth,frame,project,atDepth,atHeight,skyline} from './portrait.js';
 import {light} from "./light.js";
 import {landscape} from "./valley.js";
@@ -29,6 +29,8 @@ export async function makePaper(renderer,schedule){
   const pleats=strata(scene,land);
   const world={portrait:phone.matches,hull:V(),swimmers:[],dragging:false,scan:-10,pollinate:-10};
   const post=seedPost(scene,land,actions,world);
+  const meadow=land.village(615,4.7);
+  let meadowVisible=false;
   // Pick against each object's depth, including the flat water plane.
   const layer=(tick,z)=>(t,p,dt,still)=>tick(t,
     p&&world.portrait?(z===null?atHeight(p,0):atDepth(p,z)):p,dt,still,world.portrait);
@@ -58,7 +60,7 @@ export async function makePaper(renderer,schedule){
     }
     button.addEventListener("click",e=>{
       run(age);
-      if(reduced.matches)playUntil=age+(action.name==='Origami ibex'?action.duration:9);
+      if(reduced.matches)playUntil=Math.max(playUntil,age+(action.duration??9));
       schedule();
     });
     controls.append(button);return button;
@@ -84,7 +86,7 @@ export async function makePaper(renderer,schedule){
       if(!dt)return;
       age+=dt;
       // Keep the skiff and gardeners in sync with the underground clock.
-      updates[2](age,null,dt);post(age,null,dt);
+      updates[2](age,null,dt);post(age,null,dt,true);
       updates.at(-2)(age,null,dt);updates.at(-1)(age,null,dt);
     }
   };
@@ -94,6 +96,10 @@ export async function makePaper(renderer,schedule){
       panel.append(controls);
       scroll=()=>{
         const rect=panel.getBoundingClientRect();
+        // Only spend time between flights while the meadow is in view.
+        const y=world.portrait?project(meadow.x,row(meadow),meadow.z).y:row(meadow);
+        const meadowY=rect.top+(y-start)/scale;
+        meadowVisible=meadowY>=0&&meadowY<window.innerHeight;
         const span=panel.clientWidth*W/(width||W);
         const t=(window.innerHeight-rect.bottom)/span;
         travel=S(Math.min(t,window.scrollY/span-.13),-.13,.27);
@@ -122,7 +128,7 @@ export async function makePaper(renderer,schedule){
     },
     point(p){focus=p?{x:left+width*(p.x+1)/2,y:start+height*(1-p.y)/2}:null},
     update(dt,still){
-      world.automaticFlights=!still;
+      world.automaticFlights=!still&&meadowVisible;
       const paused=still&&!this.playingAction;
       if(!paused)age+=dt;
       pleats(still?1:travel);

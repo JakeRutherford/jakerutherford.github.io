@@ -12,12 +12,13 @@ function station(){
   const button=actions.find(a=>a.name==='Seed glider');
   const craft=scene.children.filter(o=>o.name==='Seed glider');
   const flowers=scene.getObjectByName('Alpine wildflowers');
+  const petals=scene.getObjectByName('Wildflower petals');
   const seeds=scene.getObjectByName('Falling seeds');
-  return {post:world.post,world,actions,craft,flowers,seeds,
+  return {post:world.post,world,actions,craft,flowers,seeds,petals,
     tap:t=>button.run(t),step:(t,still=false)=>update(t,null,.05,still)};
 }
 
-test('Takeoff works with empty bays, on the first frame and during another flight',()=>{
+test('Tapping an empty launcher sends one glider and tapping in flight banks it',()=>{
   const {post,actions,craft,step,tap}=station();
   post.bays[1].ready=false;
   step(0);
@@ -30,51 +31,95 @@ test('Takeoff works with empty bays, on the first frame and during another fligh
   const flying=actions.find(a=>a.name==='Flying glider'&&!a.hidden);
   assert.ok(flying);
   flying.run(1.55);
-  step(1.6);
-  assert.equal(post.departures,2);
-  assert.equal(post.podsFlown,0);
-  assert.equal(craft.filter(p=>p.visible).length,2);
-});
-
-test('The launcher remembers a tap as the next wings unfold and preserves a moving pod',()=>{
-  const {post,step,tap}=station();
-  step(0);
-  tap(.18);step(.2);
+  step(1.98);
+  assert.ok(craft[0].rotation.z>.9);
+  step(7);
   assert.equal(post.departures,1);
   assert.equal(post.podsFlown,0);
-  tap(.4);
-  for(let i=5;i<=45;i++)step(i*.1);
+  tap(7);step(7.05);
+  assert.equal(post.departures,2);
+});
+
+test('An early launch returns a half-loaded pod to its bay for the next flight',()=>{
+  const {post,step,tap}=station();
+  const bay=post.bays[1];
+  for(let i=0;i<10;i++)step(i*.05);
+  assert.ok(bay.load.position.distanceTo(bay.point)>1);
+  tap(.5);step(.5);
+  assert.equal(post.departures,1);
+  assert.equal(post.podsFlown,0);
+  for(let i=11;i<=150;i++){
+    if(i===45)assert.ok(bay.load.position.distanceTo(bay.point)<.01);
+    step(i*.05);
+  }
+  assert.equal(post.departures,1);
+  tap(7.5);step(7.55);
   assert.equal(post.departures,2);
   assert.equal(post.podsFlown,1);
   assert.ok(post.bays.every(b=>!b.ready));
 });
 
-test('Flights recur within nine seconds without any delivery, and reduced motion honours manual launch',()=>{
+test('Only visible surface time counts and manual launches reset the quiet interval',()=>{
   const {world,post,step,tap}=station();
+  for(let i=0;i<1200;i++)step(i*.05,true);
   world.automaticFlights=false;
-  step(0,true);
-  step(3);
+  for(let i=1200;i<1500;i++)step(i*.05);
   assert.equal(post.departures,0);
-  tap(3);step(3.05);
+  tap(75);step(75.05);
   assert.equal(post.departures,1);
-  step(18);
+  for(let i=1502;i<1900;i++)step(i*.05);
   assert.equal(post.departures,1);
   world.automaticFlights=true;
-  let last=18;
-  for(let i=0;i<1200;i++){
-    const t=18+i*.05,before=post.departures;
-    step(t);
-    if(post.departures>before)last=t;
-    assert.ok(t-last<=9.05);
+  for(let i=1900;i<2440;i++){
+    if(i===2200)tap(i*.05);
+    step(i*.05);
+    assert.equal(post.departures,i<2200?1:2);
   }
-  assert.ok(post.departures>=8);
+  for(let i=2440;i<2600;i++)step(i*.05);
+  assert.equal(post.departures,3);
+});
+
+test('Unattended flights spread blooms over several minutes and stop without fresh deliveries',()=>{
+  const {post,flowers,step}=station();
+  const flights=[];
+  for(let i=0;i<=9400;i++){
+    const t=i*.05;
+    step(t);
+    if(post.departures>flights.length)flights.push(t);
+    if(t===60)assert.ok(flowers.count>=10&&flowers.count<=20);
+    if(t===240)assert.ok(flowers.count>=45&&flowers.count<=70);
+    if(t>=420)assert.equal(flowers.count,90);
+  }
+  assert.equal(flights.length,20);
+  assert.ok(flights[0]>=4&&flights[0]<=5);
+  for(let i=1;i<flights.length;i++){
+    const gap=flights[i]-flights[i-1];
+    assert.ok(gap>=14&&gap<=27);
+  }
+  assert.ok(flights.at(-1)>flights[9]*2);
+});
+
+test('Petals unfold at different times on a single pass',()=>{
+  const {petals,step,tap}=station();
+  const matrix=new T.Matrix4(),opens=[];
+  tap(0);
+  for(let i=0;i<=220;i++){
+    const t=i*.05;
+    step(t);
+    for(let j=0;j<petals.count;j++){
+      petals.getMatrixAt(j,matrix);
+      if(matrix.getMaxScaleOnAxis()>.6)opens[j]??=t;
+    }
+  }
+  assert.equal(opens.length,5);
+  assert.ok(Math.max(...opens)-Math.min(...opens)>1);
 });
 
 test('Rapid taps fill distinct dry patches, then passing planes bend the same 90 stems',()=>{
   const {post,flowers,seeds,step,tap}=station();
   const feet=new Map(),matrix=new T.Matrix4();
   let full=false,bent=false;
-  for(let i=0;i<730;i++){
+  for(let i=0;i<2800;i++){
     const t=i*.05;
     if(i%5===0)tap(t);
     step(t);
@@ -98,6 +143,6 @@ test('Rapid taps fill distinct dry patches, then passing planes bend the same 90
     full=flowers.count===90;
   }
   assert.equal(feet.size,90);
-  assert.ok(post.departures>20);
+  assert.ok(post.departures>20&&post.departures<=24);
   assert.ok(bent);
 });

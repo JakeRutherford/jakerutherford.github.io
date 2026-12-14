@@ -230,22 +230,22 @@ test('A courier hands over a basket, the glider sows it and flowers grow on dry 
   advance(.45);
   assert.equal(post.deliveries,1);
   assert.ok(!courier.rig.loaded&&bay.ready);
-  advance(2.5);
+  advance(4);
   assert.equal(post.departures,1);
   assert.ok(scene.getObjectByName('Airborne seeds').visible);
   assert.equal(flowers.count,0);
-  advance(4);
-  assert.equal(flowers.count,9);
+  advance(6);
+  assert.equal(flowers.count,5);
   const pose=new T.Matrix4();
   for(let i=0;i<flowers.count;i++){
     flowers.getMatrixAt(i,pose);
     assert.ok(pose.elements[13]>4);
   }
-  actions.find(a=>a.name==='Seed glider').run(7.9);
+  actions.find(a=>a.name==='Seed glider').run(11.4);
   advance(1);
   assert.equal(post.departures,2);
   advance(7);
-  assert.equal(flowers.count,18);
+  assert.equal(flowers.count,10);
 });
 
 test('Picking up a courier frees the berth and does not manufacture seeds',()=>{
@@ -291,7 +291,7 @@ test('Gardeners and returning couriers keep supplying the gliders over repeated 
   });
   assert.equal(sources.size,2);
   assert.ok(post.podsFlown>=15);
-  assert.ok(post.departures>=47);
+  assert.ok(post.departures>=20&&post.departures<=23);
   assert.ok(world.irrigation.samples>=6);
   assert.deepEqual(world.irrigation.blooms,[5,0,5]);
 });

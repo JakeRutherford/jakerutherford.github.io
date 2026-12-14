@@ -59,9 +59,12 @@ function cutFlowers(scene,size){
 }
 
 export function hillside(scene,village){
-  const patches=clearings.map(points=>points.map(([x,t])=>({
+  const plots=clearings.map(points=>points.map(([x,t])=>({
     foot:village(x,t),size:.78+.22*cos(x*3.7)**2,release:Infinity
   })));
+  // First visit the whole hillside in small clusters. A second sweep
+  // fills the gaps between them, without reusing a single planting site.
+  const patches=[...plots.map(p=>p.slice(0,5)),...plots.map(p=>p.slice(5))];
   const all=patches.flat();
   const {stems,petals,seeds}=cutFlowers(scene,all.length);
   const pose=new T.Object3D(),tint=new T.Color();
@@ -69,6 +72,7 @@ export function hillside(scene,village){
   let next=0;
 
   return {
+    get coverage(){return next/patches.length},
     get altitude(){
       const patch=patches[next];
       if(!patch)return 0;
@@ -88,12 +92,13 @@ export function hillside(scene,village){
         d.origin=route.getPointAt(hi);
         d.origin.y-=8;
         d.release=t+hi*duration;
+        // Stagger the opening of the petals within each cluster.
+        d.unfurl=2.7+.48*i+.26*sin(d.foot.x);
         d.colour=palette[(i+next)%palette.length];
       }
       return true;
     },
-    // Time the gust at each flower as the wing passes overhead. A
-    // following plane can sweep the same hill without resetting the wave.
+    // Time the gust at each flower as the wing passes overhead.
     breeze(t,from,to){
       for(const d of all)if(d.foot.x<=from&&d.foot.x>to)d.bent=t;
     },
@@ -113,7 +118,7 @@ export function hillside(scene,village){
           seeds.setMatrixAt(flying++,pose.matrix);
           continue;
         }
-        const growth=S(age,1,1.66);
+        const growth=S(age,1,d.unfurl);
         const wave=t-(d.bent??-20);
         const sway=.06*sin(1.9*t+.042*foot.x)+.46*sin(wave*6)*S(wave,0,.24)*(1-S(wave,.32,1.42));
         const height=growth*size;
@@ -125,7 +130,7 @@ export function hillside(scene,village){
         pose.position.x-=13*height*sin(sway);
         pose.position.y+=13*height*cos(sway);
         pose.rotation.set(-.28,.13*cos(foot.x),sway+foot.x);
-        pose.scale.setScalar(size*S(age,1.26,1.78));
+        pose.scale.setScalar(size*S(age,d.unfurl-.85,d.unfurl+1.2));
         pose.updateMatrix();
         petals.setMatrixAt(growing,pose.matrix);
         petals.setColorAt(growing++,tint.set(d.colour));
