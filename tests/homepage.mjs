@@ -39,6 +39,8 @@ test('Every local dependency can be served from the static site directory',()=>{
     if(references)for(const [,url] of readFileSync(file,'utf8').matchAll(references))check(new URL(url,file));
   }
   check(home);
+  assert.ok(seen.has(new URL('folded-paper/runtime.js',home).href));
+  check(new URL('folded-paper/engine.js',home));
   for(const file of ['folded-paper/scene.js','folded-paper/portfolio.js','folded-paper/portrait.js','assets/geist.ttf','assets/meadow.jpg','assets/meadow-portrait.jpg']){
     assert.ok(seen.has(new URL(file,home).href),file);
   }

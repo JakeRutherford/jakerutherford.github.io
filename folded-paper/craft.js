@@ -72,28 +72,61 @@ function sphere(n){
 // Collect the small cuts of one rigid part into a single draw per material.
 // Separate normals on each face leave sharp creases even on thin sheets.
 const white=0xfff8e2,up=V(0,1,0),unit=new T.BoxGeometry(),q=new T.Quaternion();
+// Write directly at the precision used by the GPU. Grow in bounded blocks
+// so a large hillside never needs a second copy of all its vertices to grow.
+class Batch{
+  blocks=[];
+  used=0;
+  size=0;
+  get count(){return this.size/9}
+  vertex(v,n,tint){
+    if(!this.block||this.used===this.block.length){
+      this.block=new Float32Array(this.size?Math.min(this.size*2,18432):216);
+      this.blocks.push(this.block);
+      this.used=0;
+    }
+    const {block,used:i}=this;
+    block[i]=v.x;block[i+1]=v.y;block[i+2]=v.z;
+    block[i+3]=n.x;block[i+4]=n.y;block[i+5]=n.z;
+    block[i+6]=tint.r;block[i+7]=tint.g;block[i+8]=tint.b;
+    this.used+=9;this.size+=9;
+  }
+  finish(g){
+    const size=this.size/3;
+    const p=new Float32Array(size),n=new Float32Array(size),c=new Float32Array(size);
+    let j=0;
+    for(const block of this.blocks){
+      for(let i=0;i<block.length&&j<size;i+=9,j+=3){
+        p[j]=block[i];p[j+1]=block[i+1];p[j+2]=block[i+2];
+        n[j]=block[i+3];n[j+1]=block[i+4];n[j+2]=block[i+5];
+        c[j]=block[i+6];c[j+1]=block[i+7];c[j+2]=block[i+8];
+      }
+    }
+    g.setAttribute('position',new T.BufferAttribute(p,3));
+    g.setAttribute('normal',new T.BufferAttribute(n,3));
+    g.setAttribute('color',new T.BufferAttribute(c,3));
+  }
+}
+const edge=V(),face=V(),paint=new T.Color();
 export class Cuts{
   batches=new Map();
   use(mat){
-    if(!this.batches.has(mat))this.batches.set(mat,{p:[],n:[],c:[]});
+    if(!this.batches.has(mat))this.batches.set(mat,new Batch());
     return this.batches.get(mat);
   }
   tri(a,b,c,tint=white,mat=paper){
-    const out=this.use(mat),n=b.clone().sub(a).cross(c.clone().sub(a)).normalize(),k=colour(tint);
-    for(const v of [a,b,c]){
-      const paint=v.dye||k;
-      out.p.push(v.x,v.y,v.z);out.n.push(n.x,n.y,n.z);out.c.push(paint.r,paint.g,paint.b);
-    }
+    const out=this.use(mat),n=face.subVectors(b,a).cross(edge.subVectors(c,a)).normalize(),k=paint.set(tint);
+    out.vertex(a,n,a.dye||k);out.vertex(b,n,b.dye||k);out.vertex(c,n,c.dye||k);
   }
   quad(a,b,c,d,tint,mat){this.tri(a,b,c,tint,mat);this.tri(a,c,d,tint,mat)}
-  geo(geo,p,tint,mat=paper,scale=V(1,1,1),rot){
-    const batch=this.use(mat),v=V(),n=V(),k=colour(tint);
+  geo(geo,p,tint=0xffffff,mat=paper,scale=V(1,1,1),rot){
+    const batch=this.use(mat),v=edge,n=face,k=paint.set(tint);
     const {position,normal}=geo.attributes;
     for(let j=0;j<(geo.index?.count??position.count);j++){
       const i=geo.index?geo.index.getX(j):j;
       v.fromBufferAttribute(position,i).multiply(scale);n.fromBufferAttribute(normal,i).divide(scale).normalize();
       if(rot){v.applyQuaternion(rot);n.applyQuaternion(rot)}
-      v.add(p);batch.p.push(v.x,v.y,v.z);batch.n.push(n.x,n.y,n.z);batch.c.push(k.r,k.g,k.b);
+      batch.vertex(v.add(p),n,k);
     }
   }
   box(p,w,h,d,k,mat,rot){this.geo(unit,p,k,mat,V(w,h,d),rot)}
@@ -119,7 +152,7 @@ export class Cuts{
     for(const [mat,b] of this.batches){
       const g=new T.BufferGeometry();
       g.userData.paperCut=true;
-      for(const [attr,data] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(attr,new T.Float32BufferAttribute(data,3));
+      b.finish(g);
       parts.push(mesh(parent,g,mat,shadow&&mat!==lamp));
     }
     this.batches.clear();return parts;

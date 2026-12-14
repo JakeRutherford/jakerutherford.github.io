@@ -104,7 +104,11 @@ h1 { grid-area: 1 / 1 / 3 / 2; font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-h
     --paper-width: calc(100vw * 1672 / 954);
     --landscape-height: calc(100vw * 1340 / 954);
   }
-  .landscape img { width: 100%; bottom: 0; }
+  /* The portrait poster includes the first 245 pixels of the cave below
+     the meadow. Keep the two canvases anchored to the same fold. */
+  #about { overflow: visible; }
+  .landscape img { width: 100%; bottom: calc(-100vw * 245 / 753); }
+  .landscape:has(canvas.live) img { visibility: hidden; transition: visibility 0s .22s; }
   .intro { grid-template-columns: 1fr; gap: 1rem; width: 89%; padding: .75rem 0 1rem; }
   .intro nav { justify-self: end; gap: clamp(1.35rem, 6vw, 2rem); }
   h1 { grid-area: auto; font-size: clamp(3.1rem, 12vw, 4.6rem); }
@@ -121,7 +125,7 @@ h1 { grid-area: 1 / 1 / 3 / 2; font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-h
 
 .paper-controls {position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .paper-controls button {
-  position:absolute;transform:translate(-50%,-50%);
+  position:absolute;left:0;top:0;
   padding:0;border:none;background:transparent;cursor:pointer;
   pointer-events:auto;touch-action:pan-y pinch-zoom;
 }

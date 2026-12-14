@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {T,V,Cuts,at} from '../folded-paper/craft.js';
-import {bottom,caveFrame,fieldWidth,join,rim,W,panoramaWidth,portraitWidth} from '../folded-paper/dimensions.js';
+import {bottom,caveFrame,entranceFraction,fieldWidth,join,rim,W,panoramaWidth,portraitWidth} from '../folded-paper/dimensions.js';
 import {project} from '../folded-paper/portrait.js';
 import {swifts} from '../folded-paper/swifts.js';
 import {makePaper} from '../folded-paper/scene.js';
@@ -65,6 +65,18 @@ test('A wide camera keeps the foreground, summit and the cave on the same scale'
     close(height-(bottom-rim)*px,mouth.y);
     close(projected(at(W,0,20)).x-projected(at(0,0,20)).x,paper);
     assert.ok(camera.left>=-1028&&camera.right<=2698);
+  }
+});
+
+test('The entrance shrinks again after a visit below, without reallocating on small reversals',()=>{
+  for(const vh of [667,844,1024,1440]){
+    const height=Math.round(vh*1.6);
+    let fraction=.5;
+    for(const [amount,expected] of [[.22,.5],[.48,.5],[.51,1],[.45,1],[1,1],[.36,1],[.3,.5],[.38,.5]]){
+      fraction=entranceFraction(height,vh*amount,fraction);
+      assert.equal(fraction,expected);
+      assert.ok(height*fraction>=vh*(amount+.3));
+    }
   }
 });
 

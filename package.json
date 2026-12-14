@@ -1,0 +1,14 @@
+{
+  "name": "folded-paper-portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "perf": "node tests/performance.js",
+    "test": "node build.mjs --check && node --test tests/*.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "playwright": "1.62.1"
+  }
+}

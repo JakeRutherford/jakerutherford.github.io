@@ -22,3 +22,12 @@ export function caveFrame({canvasHeight,unit,h},caveTop){
   return {offset,span:canvasHeight/unit,middle:(offset+canvasHeight/2)/unit,
     centre:(view+viewport/2)/unit,viewSpan:viewport/unit};
 }
+
+// The smaller frame still reaches at least 30% of a viewport beyond
+// the screen. Use different thresholds in each direction so a small
+// scroll reversal doesn't repeatedly reallocate the render targets.
+export function entranceFraction(canvasHeight,exposed,previous){
+  const viewport=canvasHeight/1.6;
+  const limit=viewport*(previous===1 ? .34 : .49);
+  return exposed<=limit ? .5 : 1;
+}

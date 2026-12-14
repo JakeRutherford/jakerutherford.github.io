@@ -1,0 +1,45 @@
+# Folded Paper performance
+
+The site runs directly from GitHub Pages. After editing the renderer or its imports,
+run `npm run build` and commit `folded-paper/runtime.js` with the source. Both the
+worker and the in-page fallback use that file. `npm test` checks for a stale bundle
+before running the scene and layout tests.
+
+## Targets
+
+Test an unobstructed, hardware-accelerated browser on a 60 Hz or faster machine.
+Use WebKit at 390 × 844 and 1920 × 860, plus Chrome at 1280 × 720.
+
+- Deliver the first surface and cave entrance together within one second on localhost.
+  Report startup on the live site separately because it includes network time.
+- Deliver at least 50 frames per second during a 1,200 px descent over 2.2 seconds.
+  Keep the 95th percentile of gaps between delivered frames below 35 ms.
+- Average 27–32 frames per second during unassisted animation.
+- Restore the smaller cave buffer after returning to the lake.
+- Stop submitting frames while hidden, request release of working buffers after
+  five seconds and resume on return.
+
+## Reproduce
+
+Install Node.js 22 or later and Google Chrome. From the checkout, run the following
+commands, then leave the local server running.
+
+```sh
+npm ci
+npx playwright install webkit
+npm test
+python3 -m http.server 4174 --bind 127.0.0.1
+```
+
+In another shell, run each benchmark on its own.
+
+```sh
+npm run perf
+npm run perf -- https://jakerutherford.github.io/
+```
+
+The benchmark counts completed renders delivered by the worker to the page.
+It simulates a visibility change and checks for rendering errors. It cannot measure
+physical display presentation, battery drain or thermal throttling. A phone-sized
+WebKit viewport still runs on desktop hardware. Check the address bar collapsing
+and expanding on iOS Safari when testing on a device.

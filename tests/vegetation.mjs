@@ -64,7 +64,7 @@ test('leaves, bluebells and wildflowers have room to open and sway',()=>{
     const accept=bed[key];
     bed[key]=(...args)=>{
       if(!accept(...args))return false;
-      starts.push({key,offset:c.use(paper).p.length/3});
+      starts.push({key,offset:c.use(paper).count});
       return true;
     };
   }

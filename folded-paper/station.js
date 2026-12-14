@@ -973,10 +973,10 @@ export function station(scene){
     },
     plant(t){return rooms[3].run.sow(t)},
     update(state){
-      const {t,dt,centre,span}=state;
+      const {t,dt,middle=state.centre,span}=state;
       lower(t);flow(t);
       for(const r of rooms){
-        r.root.visible=Math.abs(-r.root.position.y-centre)<span*.5+581;
+        r.root.visible=Math.abs(-r.root.position.y-middle)<span*.5+581;
         const u=t-r.start;
         r.boost=S(u,0,.77)*(1-S(u,2.6,4.1));
         if(r.root.visible)r.run?.(t,r.boost,dt);

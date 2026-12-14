@@ -11,7 +11,7 @@ panel.append(controls);
 document.body.append(layer);
 document.body.classList.add('illustrated');
 
-let urgent=true,activeUntil=0,display;
+let urgent=true,activeUntil=0,display,nextFrame=0,previousInterval=0;
 let layout,dirty=true,point=null,drag=null,last=0,frame=0,waiting=false,render;
 const events=[];
 function request(){
@@ -35,9 +35,8 @@ layer.append(canvas.hand);
 
 function pointAt(event){
   if(reduced.matches)return;
-  const box=mount.getBoundingClientRect();
   activeUntil=performance.now()+450;
-  point={x:2*(event.clientX-box.left)/box.width-1,y:1-2*(event.clientY-box.top)/box.height};
+  point={x:event.clientX,y:event.pageY};
   request();
 }
 function clear(){point=null;wake()}
@@ -45,7 +44,15 @@ for(const event of ['pointermove','pointerdown'])panel.addEventListener(event,po
 for(const event of ['pointerleave','pointercancel'])panel.addEventListener(event,clear);
 panel.addEventListener('pointerup',e=>{if(e.pointerType==='touch')clear()});
 window.addEventListener('scroll',wake,{passive:true});
-document.addEventListener('visibilitychange',wake);
+let parkTimer,screenHeight;
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(parkTimer);
+  if(document.hidden){
+    // A quick tab switch keeps the frame warm. Longer absences can give
+    // back both sets of multisample and shadow buffers without losing state.
+    parkTimer=setTimeout(()=>{if(document.hidden)render?.({park:true})},5000);
+  }else wake();
+});
 reduced.addEventListener('change',clear);
 
 function draggable(button,id){
@@ -85,6 +92,7 @@ function draggable(button,id){
   button.addEventListener('click',e=>{if(!lifted||!e.detail)send('dispatch',id)});
 }
 function buttons(parent,items,robots=false){
+  const width=layout.w,height=screenHeight;
   items.forEach(({x,y,w,h,hidden,name,duplicate},i)=>{
     let button=parent.children[i+Number(robots)];
     if(!button){
@@ -103,12 +111,15 @@ function buttons(parent,items,robots=false){
       parent.append(button);
     }
     if(robots&&drag?.id===i)return;
-    const hide=!!hidden||robots&&(y<-30||y>innerHeight+30||x<-15||x>innerWidth+15);
+    const hide=!!hidden||robots&&(y<-30||y>height+30||x<-15||x>width+15);
     if(hide!==button.hidden)button.hidden=hide;
     if(hide)return;
-    button.style.width=w+'px';button.style.height=h+'px';
-    if(robots)button.style.transform='translate3d('+(x-w/2)+'px,'+(y-h/2)+'px,0)';
-    else{button.style.left=x+'px';button.style.top=y+'px'}
+    const resized=button._w!==w||button._h!==h;
+    if(button._w!==w){button.style.width=w+'px';button._w=w}
+    if(button._h!==h){button.style.height=h+'px';button._h=h}
+    if(!resized&&button._x===x&&button._y===y)return;
+    button._x=x;button._y=y;
+    button.style.transform='translate3d('+(x-w/2)+'px,'+(y-h/2)+'px,0)';
   });
 }
 
@@ -117,18 +128,27 @@ function buttons(parent,items,robots=false){
 function tick(now){
   frame=0;
   if(!render||!layout||document.hidden)return;
-  // Idle animation can tick at 30 fps even on 120 Hz panels. Always
-  // respond to scrolling, layout and direct manipulation at the next frame.
-  if(!urgent&&!dirty&&!drag&&now>activeUntil&&now-last<31){request();return}
+  // Avoid drawing 120 copies a second on high-refresh displays. Keep
+  // native scrolling and pointer capture independent of the GPU clock.
+  const interval=1000/(urgent||drag||now<=activeUntil?60:30);
+  const due=interval===previousInterval?nextFrame:last+interval;
+  if(!dirty&&!events.length&&now<due-3){request();return}
+  // Carry fractional refresh times forward. A slightly early callback
+  // should not cost another whole refresh on variable-rate screens.
+  previousInterval=interval;
+  nextFrame=Math.max(now-interval*.5,due)+interval;
   urgent=false;
+  const screen=innerHeight;
+  screenHeight=screen;
   if(drag?.active){
-    const edge=Math.min(91,Math.max(52,innerHeight*.106)),y=drag.y;
-    const v=Math.min(1,Math.max(0,(y-innerHeight+edge)/edge))-Math.min(1,Math.max(0,(edge-y)/edge));
+    const edge=Math.min(91,Math.max(52,screen*.106)),y=drag.y;
+    const v=Math.min(1,Math.max(0,(y-screen+edge)/edge))-Math.min(1,Math.max(0,(edge-y)/edge));
     if(v)window.scrollBy({top:v*1100*Math.min(.09,(now-last)/1000),behavior:'instant'});
   }
   last=now;
-  const data={layout:dirty?layout:null,top:panel.getBoundingClientRect().top,
-    caveTop:pit.pit.getBoundingClientRect().top,now,screen:innerHeight,point,
+  const top=-scrollY;
+  const data={layout:dirty?layout:null,top,caveTop:layout.pageTop+top,now,screen,
+    point:point&&{x:2*point.x/layout.w-1,y:1-2*point.y/layout.dayHeight},
     events:events.splice(0),reduced:reduced.matches};
   dirty=false;waiting=true;render(data);
 }
@@ -194,9 +214,9 @@ async function start(offscreen){
       const buffers={day:canvas.day.transferControlToOffscreen(),hand:canvas.hand.transferControlToOffscreen()};
       worker.postMessage({...buffers,mobile:layout.mobile},Object.values(buffers));
     }else{
-      const {createEngine}=await import('./engine.js');
+      const {createEngine}=await import('./runtime.js');
       const paint=await createEngine({...canvas,mobile:layout.mobile},wake);
-      render=frame=>{try{show(paint(frame))}catch(error){failed(error)}};
+      render=frame=>{try{const result=paint(frame);if(result)show(result)}catch(error){failed(error)}};
       request();
     }
   }catch(error){

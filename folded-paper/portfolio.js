@@ -41,7 +41,7 @@ export function paperPortfolio(panel,intro,send,resize){
     pit.style.top=pageTop+'px';pit.style.height=h*unit+'px';
     const x=mobile?68:800;
     const docks=rows.map(y=>y+119);
-    resize({width,h,x,rows,docks,...opening,field,unit,mobile,w,dayHeight,
+    resize({width,h,x,rows,docks,...opening,field,unit,mobile,w,dayHeight,pageTop,
       canvasHeight:canvas.clientHeight,dpr:devicePixelRatio||1});
     const names=['Laboratory scanner','Excavation hoist','Water turbine','Seedling turntable','Robot librarian','Printing press'];
     rows.forEach((y,i)=>{

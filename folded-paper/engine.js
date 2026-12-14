@@ -1,5 +1,5 @@
 import {packPaper} from './buffers.js';
-import {caveFrame} from './dimensions.js';
+import {caveFrame,entranceFraction} from './dimensions.js';
 import {T} from './craft.js';
 import {makePaper} from './scene.js';
 import {traffic} from './traffic.js';
@@ -21,7 +21,9 @@ async function stockTexture(stock,bitmap){
 // input, hit rectangles and a transferable cavern frame cross threads.
 export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
   const stock=new T.Texture(),textureReady=stockTexture(stock,bitmap);
-  const renderer=new T.WebGLRenderer({canvas:day,alpha:false,antialias:false});
+  // Both canvases only display a full-screen colour pass. Depth lives
+  // on the offscreen targets used to draw and light the actual models.
+  const renderer=new T.WebGLRenderer({canvas:day,alpha:false,depth:false,antialias:false});
   renderer.debug.checkShaderErrors=false;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -31,8 +33,8 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
   // Request the second context while the surface shaders are still being
   // linked. Opening it after the first paint can stall a running animation.
   const draw=illumination(depths,scene,mobile);
-  let ready=false,preparing=false,mine,plan,last=0,t=0,playUntil=0,surfaceReady=false;
-  let openingOnly=true;
+  let plan,last=0,t=0,playUntil=0,surfaceReady=false;
+  let fraction=.5;
   let caveDirty=true,dayLost=false,caveLost=false;
   let dayUsed,caveUsed;
   const parked=2200;
@@ -48,17 +50,13 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
       caveDirty=true;refresh();
     });
   }
-  const net=traffic(scene,world.surface,{
-    activate:(i,time)=>mine?.activate(i,time),
-    plant:time=>mine?.plant(time)
-  });
+  const mine=station(scene);
+  const net=traffic(scene,world.surface,mine);
   const handles=carriers(net,world.surface,hand);
+  // Start linking both scenes while the initial landscape is still
+  // displayed. Never stop a running animation to build the station.
+  draw.prepare();
   await textureReady;
-  function floors(){
-    mine.layout(plan);
-    packPaper(scene);
-    caveDirty=true;
-  }
   function change(next){
     const {w,dayHeight:h,dpr,mobile}=next;
     const scale=Math.min(dpr,mobile?1.75:2,Math.sqrt((mobile?1250000:2850000)/(w*h)));
@@ -70,25 +68,26 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
     if(!plan||plan.width!==next.width||plan.h!==next.h||plan.field!==next.field||
       plan.rows.some((y,i)=>y!==next.rows[i])){
       net.changeFloors(next);
-      plan=next;
-      if(mine)floors();
-    }else plan=next;
+      mine.layout(next);
+      packPaper(scene);
+    }
+    plan=next;
     caveDirty=true;
   }
-  return ({layout,now,top,caveTop,screen,point,events,reduced})=>{
+  return ({layout,now,top,caveTop,screen,point,events,reduced,park})=>{
+    if(park){
+      if(dayUsed&&!dayLost)world.release();
+      if(caveUsed&&!caveLost)draw.release();
+      last=dayUsed=caveUsed=0;
+      caveDirty=true;
+      return;
+    }
     if(layout)change(layout);
     const {unit,dayHeight:h,w,dpr,canvasHeight}=plan;
     const visible=top+h>0&&top<screen&&!dayLost;
     const area={top:caveTop,unit,dist:plan.mobile?2440:1910};
     const state={...plan,...caveFrame(plan,caveTop),t};
     const needCave=!caveLost&&caveTop<screen+110&&caveTop+plan.h*unit>0;
-    // Give the surface an independent frame before starting on the rooms.
-    const atSurface=visible&&top>=-1;
-    const build=!mine&&(surfaceReady||!atSurface||events.some(e=>e.type==='room'));
-    if(build){
-      mine=station(scene);
-      floors();
-    }
     handles.frame(state,area,{left:0,top});
     for(const event of events){
       if(event.type==='scene')world.activate(event.id);
@@ -101,7 +100,9 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
       }
     }
     const moving=!reduced||t<playUntil||world.playingAction;
-    const dt=moving?Math.min(.09,(now-last)/1000):0;
+    // Don't turn time spent on the first GPU uploads into a leap in the
+    // first few poses as the poster dissolves.
+    const dt=moving&&last?Math.min(t<.22?1/30:.09,(now-last)/1000):0;
     last=now;t+=dt;state.t=t;state.dt=dt;
     net.step(t,dt);
     if(visible){
@@ -120,26 +121,16 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
       }
     }
     let cave;
-    if(mine&&needCave){
-      if(!preparing){
-        preparing=true;
-        const resume=()=>{ready=true;refresh()};
-        // A failed optional warm-up can still use regular shader linking.
-        draw.prepare().then(resume,resume);
-      }
+    if(needCave){
       // At the lake only the static rock throat is visible. Retain the
       // last frame until a courier enters it or the viewer scrolls down.
       const busy=caveTop<0||screen-caveTop>(plan.rows[0]-440)*unit||
         net.actors.some(({rig})=>rig.root.parent===scene&&-rig.root.position.y<plan.edge+170);
-      const expand=openingOnly&&(!atSurface||screen-caveTop>canvasHeight*.30);
-      if(ready&&(busy||caveDirty||expand)){
+      const next=entranceFraction(canvasHeight,screen-caveTop,fraction);
+      if(busy||caveDirty||next!==fraction){
         caveUsed=now;
-        // On arrival only the mouth of the cave is exposed. Draw half
-        // the buffer until the first descent, keeping at least 30% of
-        // a viewport in reserve and the camera still on the same axis.
-        if(expand)openingOnly=false;
-        const fraction=openingOnly ? .5 : 1;
-        const frame=openingOnly?{...state,span:state.span*.5,middle:state.span*.25}:state;
+        fraction=next;
+        const frame=fraction<1?{...state,span:state.span*.5,middle:state.span*.25}:state;
         mine.update(frame);
         draw(frame,w,canvasHeight*fraction,dpr);
         cave={offset:frame.offset,fraction};
@@ -150,6 +141,6 @@ export async function createEngine({day,depths,hand,mobile,bitmap},refresh){
     if(caveUsed&&now-caveUsed>parked&&!caveLost){
       draw.release();caveUsed=0;
     }
-    return {surfaceReady,cave,targets:world.targets(),robots:handles.targets(t),moving:moving||!mine};
+    return {surfaceReady,cave,targets:visible?world.targets():[],robots:handles.targets(t),moving};
   };
 }

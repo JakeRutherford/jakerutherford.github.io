@@ -4,7 +4,7 @@ import {T,V,mesh} from './craft.js';
 // perspective keeps the cut plane locked to the page, while objects
 // in front and behind have genuine perspective and occlude one another.
 export function illumination(canvas,scene,mobile){
-  const renderer=new T.WebGLRenderer({canvas,alpha:true,premultipliedAlpha:false,antialias:false,powerPreference:'default'});
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,depth:false,premultipliedAlpha:true,antialias:false});
   renderer.debug.checkShaderErrors=false;
   const camera=new T.PerspectiveCamera(40,1,400,5500);
   const main=new T.DirectionalLight(0xffe1ac,3.38);
@@ -69,6 +69,9 @@ export function illumination(canvas,scene,mobile){
       gl_FragColor=vec4(base,max(wall,foreground)*cover);
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(grain-.5)*.028;
+      // The browser composites a premultiplied bitmap. Do the conversion
+      // here to avoid a second pass over the image during transfer.
+      gl_FragColor.rgb*=gl_FragColor.a;
     }`});
   mesh(post,new T.PlaneGeometry(2,2),shader,false).frustumCulled=false;
   function draw({width,centre,middle,span,viewSpan,rows,edge,ratio:scale},w,h,dpr){
@@ -116,9 +119,9 @@ export function illumination(canvas,scene,mobile){
     main.shadow.map=null;
   };
   draw.prepare=()=>{
-    const finish=renderer.compileAsync(post,flat);
+    renderer.compile(post,flat);
     renderer.setRenderTarget(target);
-    try{return Promise.all([finish,renderer.compileAsync(scene,camera)])}
+    try{renderer.compile(scene,camera)}
     finally{renderer.setRenderTarget(null)}
   };
   return draw;
