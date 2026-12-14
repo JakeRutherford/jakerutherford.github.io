@@ -1,5 +1,6 @@
 import {T,V,Cuts,group,mesh,random,colour,dye,ivory,brass,gold,foil,paper,ink,lamp,tau,S,L} from './craft.js';
 
+import {bookworks} from './bookworks.js';
 import {spiral} from './spiral.js';
 // All decks share the surface's physical scale, stock and light materials.
 // Increasing Z comes out of the mountain. The rock face is at Z=0,
@@ -10,7 +11,6 @@ const steel=0x41627a,black=0x11212c,bronze=0xad5629,milk=0xfff2d5,
 const Y=V(0,1,0),X=V(1,0,0);
 const quat=(axis,t)=>new T.Quaternion().setFromAxisAngle(axis,t);
 const point=(r,a,y=0)=>V(cos(a)*r,y,sin(a)*r);
-const glass=new T.MeshPhysicalMaterial({color:0x97edef,roughness:.21,metalness:.12,transparent:true,opacity:.13,depthWrite:false,side:T.FrontSide});
 const pulse=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
 const glowTexture=(()=>{
   const data=new Uint8Array(64*64*4);
@@ -118,11 +118,11 @@ function lampShade(g,c,x,y,z,r=30){
 // side open so the cableway, water and walkways share one air space.
 function shelf(g,id){
   const c=new Cuts(),rnd=random(192+id);
-  const quarry=id===1,stream=id===2,glasshouse=id===3,stacks=id===4,pier=id===5;
+  const quarry=id===1,stream=id===2,glasshouse=id===3,stacks=id===4,press=id===5;
   const rock=quarry?0x804735:glasshouse?0x394f42:stacks?0x714337:0x314963;
   const r=()=>rnd()-.5;
   for(let i=0;i<34;i++){
-    const x=235+158*rnd(),z=(stream||glasshouse?-34:94)-537*rnd();
+    const x=235+158*rnd(),z=(stream||glasshouse||press?-34:94)-537*rnd();
     const h=142+rnd()*321;
     boulder(c,V(x,-284,z),34+rnd()*65,h,51+38*rnd(),rock,rnd);
     if(i%2)boulder(c,V(x,384,z-89),30+rnd()*81,-60-230*rnd(),59,rock,rnd);
@@ -138,7 +138,7 @@ function shelf(g,id){
   }
   for(let j=0;j<6;j++){
     const x=-256-rnd()*89;
-    if(!quarry&&!stacks&&!stream)stone(c,V(x,-172,-64+r()*65),55+rnd()*159,17,35*r(),0x62c2c0,rnd());
+    if(!quarry&&!stacks&&!stream&&!press)stone(c,V(x,-172,-64+r()*65),55+rnd()*159,17,35*r(),0x62c2c0,rnd());
     else boulder(c,V(x,-181,-71),39,65+rnd()*74,38,rock,rnd);
   }
   if(quarry){
@@ -187,12 +187,12 @@ function shelf(g,id){
     }else for(let j=0;j<34;j++){
       boulder(c,V(r()*556,-219,218+31*r()),25,20+49*rnd(),28,rock,rnd);
     }
-  }else if(pier||stream){
+  }else if(stream){
     // Deep, stepped race and service docks. The water continues
     // under the footway and over the lip at the wheel.
-    const wall=stream?405:711;
+    const wall=405;
     for(let j=0;j<15;j++){
-      const z=-394+43*j,w=stream&&z>0?wall:711;
+      const z=-394+43*j,w=z>0?wall:711;
       c.box(V(-302+w/2,-163,z),w,20,44,j%3?0x16768d:0x1e8393);
       for(let k=0;k<7;k++){
         const p=V(r()*(w-80)-302+w/2,-151,z+r()*35);
@@ -200,31 +200,41 @@ function shelf(g,id){
       }
     }
     for(const z of [-197,52,128,177]){
-      if(z===-197||z===52)c.box(V(stream?-72:-14,-136,z),stream?421:536,23,17,ink);
-      else tube(c,V(-245,-134,z),V(stream?99:264,-134,z),7,brass);
+      if(z===-197||z===52)c.box(V(-72,-136,z),421,23,17,ink);
+      else tube(c,V(-245,-134,z),V(99,-134,z),7,brass);
     }
     for(let i=0;i<26;i++){
       const x=-251+i*20;
-      if(stream&&x>120)break;
-      const deep=x<-143||x>(pier?173:90);
-      const len=deep?(pier?204:235):90;
-      c.box(V(x,-126,193-len*.5+r()*7),19,12,len,pier?(i%3?0xba844c:0xd9a666):0x869c9c);
+      if(x>120)break;
+      const deep=x<-143||x>90;
+      const len=deep?235:90;
+      c.box(V(x,-126,193-len*.5+r()*7),19,12,len,0x869c9c);
     }
     for(let j=0;j<6;j++){
-      const x=-238+98*j;if(stream&&x>87)break;
+      const x=-238+98*j;if(x>87)break;
       tube(c,V(x,-223,169),V(x,-102,169),7,steel);
       if(j%2===0)beacon(g,c,V(x,-94,169),amber,4);
     }
-    if(pier)c.disc(V(0,-137,-109),208,36,steel,undefined,213,32);
     // The basin sits in the bedrock. A visible riveted dam holds the
     // front edge, and the return pipes turn down inside it.
     pane(c,-302+wall/2,-182,245,wall+7,64,21,0x73847b);
     c.box(V(-302+wall/2,-177,258),wall,7,5,bronze);
     for(let j=0;j<24;j++){
-      const x=-288+j*30;if(stream&&x>82)break;
+      const x=-288+j*30;if(x>82)break;
       boulder(c,V(x,-229,253+rnd()*17),20+32*rnd(),23+52*rnd(),33,rock,rnd);
       c.ball(V(x,-161,257),2.4,2.4,2.4,gold,foil);
     }
+  }else if(press){
+    // Riveted foundry floor. An open apron leaves room for the operators.
+    for(let j=0;j<20;j++){
+      const x=-241+j*26;
+      c.box(V(x,-132,-81),25,25,531,j%3?0x436070:0x496c77);
+      c.box(V(x,-122,152),22,7,64,0xa97542);
+    }
+    for(const y of [-145,-180])c.box(V(6,y,171),524,8,22,brass,foil);
+    c.box(V(6,-163,164),522,32,23,ink);
+    for(let j=0;j<19;j++)c.ball(V(-236+27*j,-161,179),4,4,2,gold,foil,6);
+    for(let j=0;j<7;j++)boulder(c,V(-196+66*j,-255,36),78,84+27*rnd(),139,rock,rnd);
   }else if(stacks){
     for(let j=0;j<24;j++){
       const p=V(16,-130,181-j*24);
@@ -649,84 +659,6 @@ function nursery(g){
   };
   return grow;
 }
-function stacks(g){
-  const c=new Cuts();
-  for(const k of [-1,1]){
-    tube(c,V(-85+k*48,-120,-282),V(-85+k*48,145,-282),6,brass);
-    pane(c,132*k,-113,12,62,14,128);
-  }
-  catwalk(c,-236,-162,15,-236,56);
-  catwalk(c,-8,202,15,-236,56);c.finish(g);
-  const stage=group(g,V(-85,0,-235));
-  pane(c,0,0,0,134,12,86);
-  guard(c,V(-65,6,38),V(65,6,38),25);
-  for(let j=0;j<6;j++)c.box(V(25,10+6*j,10),39,5,31,j%2?milk:red,undefined,quat(Y,j*.19));
-  c.finish(stage);
-  const desk=group(g,V(-16,-120,-13));desk.rotation.y=-.42;
-  pane(c,0,28,0,203,56,75);
-  for(let i=0;i<6;i++){
-    c.box(V(-64,61+5*i,5),46,4,33,i%2?red:ivory,undefined,quat(Y,i*.14));
-  }
-  for(const s of [-1,1]){
-    const rot=quat(V(0,0,1),s*.22);
-    c.box(V(25+22*s,63,8),49,9,64,bronze,undefined,rot);
-    c.box(V(25+22*s,67,8),48,8,60,milk,undefined,rot);
-    for(let j=0;j<8;j++)c.box(V(25+22*s,71.6,21-j*5),31,1,1,0x895b3c,undefined,rot);
-  }
-  c.finish(desk);
-  let phase=0;
-  return (t,f,dt)=>{
-    phase+=dt*(.58+f);
-    stage.position.y=9+77*sin(phase);
-  };
-}
-function reef(g){
-  const c=new Cuts(),tank=group(g,V(0,-120,-109));
-  c.disc(V(0,15,0),203,30,ink,undefined,211,28);
-  c.disc(V(0,28,0),209,11,ivory,undefined,208,28);
-  for(const h of [36,206,221]){
-    c.ring(V(0,h,0),204,5,h===221?gold:brass,foil);
-    c.ring(V(0,h-5,0),202,2,ice,lamp);
-  }
-  c.disc(V(0,121,0),199,175,0x28a1c1,pulse,199,32);
-  c.disc(V(0,121,0),201,175,0x61d2e3,glass,201,32);c.finish(tank);
-  const rnd=random(84);
-  function branch(p,l,a,k,tint){
-    const end=p.clone().add(V(l*sin(a),l*cos(a),l*rnd()*.4));
-    c.rod(p,end,l*.15,tint,undefined,l*.067,5);
-    if(k>0)for(const s of [-1,1])branch(end,l*(.61+.28*rnd()),a+s*(.31+.59*rnd()),k-1,tint);
-  }
-  for(let i=0;i<13;i++){
-    const p=point(rnd()*109,i*2.4,34);
-    boulder(c,p,29,22,22,steel,rnd);
-    branch(p,21+rnd()*17,rnd()-.5,4,i%2?0xff6348:0xffb426);
-  }
-  c.finish(tank);
-  halo(tank,V(0,161,-3),388,0x1799ff);
-  const fish=[];
-  for(let i=0;i<8;i++){
-    const body=group(tank),tail=group(body,V(-15,0,0));
-    for(const s of [-1,1]){
-      const p=V(0,0,6*s),q=V(0,10,0),r=V(0,-8,0);
-      c.quad(V(18,0,0),q,V(-16,0,0),p,ivory);
-      c.quad(V(18,0,0),p,V(-16,0,0),r,red);
-      c.ball(V(9,2,4*s),1.6,1.6,1.6,ink);
-    }
-    c.finish(body);c.tri(V(),V(-10,10,0),V(-12,-10,0),gold);c.finish(tail);
-    fish.push({body,tail});
-  }
-  let phase=0;
-  return (t,f,dt)=>{
-    phase+=dt*(.53+f*.75);
-    fish.forEach(({body,tail},i)=>{
-      const a=i*.785-phase;
-      body.position.copy(point(146+sin(i*4)*22,a,161+20*sin(i+t*1.1)));
-      body.rotation.y=PI/2-a;tail.rotation.y=.59*sin(t*9+3*i);
-    });
-  };
-}
-
-
 function backing(g,plan,rooms){
   const {width,h,edge}=plan;
   const c=new Cuts(),rnd=random(512);
@@ -1002,14 +934,15 @@ function reservoir(g,w,h,x){
   };
 }
 
-const workshops=[laboratory,dig,aquifer,nursery,stacks,reef];
+const workshops=[laboratory,dig,aquifer,nursery,null,null];
 export function station(scene){
   const rooms=workshops.map((make,i)=>{
     const root=group(scene);
-    root.name=['Laboratory','Fossil dig','Hydroelectric plant','Grow room','Archive','Marine observatory'][i];
+    root.name=['Laboratory','Fossil dig','Hydroelectric plant','Grow room','Library','Printing press'][i];
     shelf(root,i);architecture(root,i);
-    return {root,run:make(root),start:-10};
+    return {root,run:make?.(root),start:-10,boost:0};
   });
+  const books=bookworks(scene,rooms[4].root,rooms[5].root,{beacon,halo,tube});
   let fixed,lower,flow;
   return {
     layout(plan){
@@ -1029,19 +962,24 @@ export function station(scene){
         root.scale.x=side;
         root.position.set(x+side*423,-rows[i],0);
       });
+      books.layout(fixed,plan);
       backing(fixed,plan,rooms);
     },
-    activate(i,t){rooms[i].start=t},
+    activate(i,t,clicked=false){
+      rooms[i].start=t;
+      if(clicked&&i===4)books.toss();
+    },
     plant(t){return rooms[3].run.sow(t)},
     update(state){
       const {t,dt,centre,span}=state;
       lower(t);flow(t);
       for(const r of rooms){
         r.root.visible=Math.abs(-r.root.position.y-centre)<span*.5+581;
-        if(!r.root.visible)continue;
         const u=t-r.start;
-        r.run(t,S(u,0,.77)*(1-S(u,2.6,4.1)),dt);
+        r.boost=S(u,0,.77)*(1-S(u,2.6,4.1));
+        if(r.root.visible)r.run?.(t,r.boost,dt);
       }
+      books.update(state,rooms[4].boost,rooms[5].boost);
     }
   };
 }

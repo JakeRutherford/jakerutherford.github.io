@@ -63,15 +63,15 @@ export function paperPortfolio(surface){
     Object.assign(state,{width,h,x,rows,docks,lip,mouth,ratio,edge});
     net.changeFloors(state);
     mine.layout(state);
-    const names=['Laboratory scanner','Excavation hoist','Water turbine','Seedling turntable','Archive lift','Reef observation window'];
+    const names=['Laboratory scanner','Excavation hoist','Water turbine','Seedling turntable','Robot librarian','Printing press'];
     rows.forEach((y,i)=>{
       let control=pit.children[i+1];
       if(!control){
         control=document.createElement('button');
         control.type='button';control.className='pc-touch';control.setAttribute('aria-label',names[i]);
         control.addEventListener('click',()=>{
-          mine.activate(i,state.t);
-          playUntil=state.t+4.15;
+          mine.activate(i,state.t,true);
+          playUntil=Math.max(playUntil,state.t+(i>=4?17:4.15));
           request();
         });
         pit.append(control);

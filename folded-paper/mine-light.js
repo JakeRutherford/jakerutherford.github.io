@@ -96,7 +96,7 @@ export function illumination(canvas,scene){
     lamps.forEach((l,k)=>{
       const i=sorted[k],side=width===1600&&(i===1||i===4)?-1:1;
       l.position.set((width===900?68:800)+side*418,145-rows[i],-61);
-      l.color.set([0x85e7ff,0xffad57,0x88dbff,0xffdb75,0xffb96e,0x47c9ff][i]);
+      l.color.set([0x85e7ff,0xffad57,0x88dbff,0xffdb75,0xffc47c,0xffad61][i]);
       l.intensity=118000*(1-T.MathUtils.smoothstep(Math.abs(centre-rows[i]),span*.5+50,span*.5+520));
     });
     renderer.setRenderTarget(target);

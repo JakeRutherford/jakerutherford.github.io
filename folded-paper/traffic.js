@@ -4,7 +4,7 @@ import {worker} from './crew.js';
 import {stairPoint} from './spiral.js';
 
 const {sin,cos,abs,sign}=Math;
-const names=['Orchard','Pier','Trail','Laboratory','Quarry','Turbine','Nursery','Archive','Reef','Courier'];
+const names=['Orchard','Pier','Trail','Laboratory','Quarry','Turbine','Nursery','Library','Print room','Courier'];
 const workplaces=[[282,512],[300,575],[286,511],[340,503],[302,562],[295,559]];
 const stepToward=(x,y,d)=>x+clamp(y-x,-d,d);
 
