@@ -20,7 +20,11 @@ function basket(rig){
   }
   c.ball(V(0,15,1),4,4,4,0xffd340,lamp,6);
   c.finish(g);g.visible=false;
-  return loaded=>{rig.loaded=g.visible=loaded};
+  rig.basket=g;
+  return loaded=>{
+    g.position.set(0,4,-16);
+    rig.loaded=g.visible=loaded;
+  };
 }
 
 // A folded three-blade rotor sits on a telescoping collar above the
@@ -90,11 +94,12 @@ export function traffic(scene,surface,mine){
   for(let j=0;j<6;j++)add(worker(scene,(j+1)%3),null,j+1,335+j%3*94);
   const first=add(worker(scene,0),null,0,0);
   field(first);
+  if(world.post)team.delivery(first.slot,true);
 
   function detach(a){
     if(a.slot){
       const b=a.slot;
-      a.equipment={id:b.id,water:b.water,carrying:b.carrying};
+      a.equipment={id:b.id,water:b.water,carrying:b.carrying,seeds:!!b.bay||b.interrupted};
       team.remove(b);a.slot=null;
     }
     a.rig.can.vessel.visible=false;
@@ -105,15 +110,23 @@ export function traffic(scene,surface,mine){
     const {rig}=a;
     surface.scene.add(rig.root);
     rig.root.scale.setScalar(1);
+    const bringingSeeds=world.post&&!drop&&rig.loaded;
     a.mode='field';a.level=-1;a.parcel(false);
     const b=a.slot=team.arrive(rig,()=>enter(a),a.parcel,u);
+    if(bringingSeeds&&b.guest)team.delivery(b);
     if(drop&&a.equipment?.id===b.id){
       b.water=a.equipment.water;b.carrying=a.equipment.carrying;
     }
+    const seeds=drop&&a.equipment?.seeds;
     a.equipment=null;
     if(drop&&b.action.grab(drop.p)){
       rig.root.position.copy(at(drop.p.x,drop.p.y+26,1630));
       b.action.release(drop.p,drop.v);
+      if(seeds){
+        b.interrupted=true;
+        a.parcel(true);
+        b.can.vessel.visible=false;
+      }
     }
   }
   function trailPoint(p){

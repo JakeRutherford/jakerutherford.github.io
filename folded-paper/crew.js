@@ -109,7 +109,7 @@ export function crew(scene,land,world,actions){
       },
       grab(p){
         if(held)return false;
-        resetRide(b);b.trip=null;b.visit=null;b.probe(now);
+        cancelDelivery(b);resetRide(b);b.trip=null;b.visit=null;b.probe(now);
         b.mode='held';b.body.rotation.x=0;b.leave=null;b.target=null;held=b;world.dragging=true;b.hold=p;b.job=null;b.stream(now);
         return true;
       },
@@ -146,15 +146,41 @@ export function crew(scene,land,world,actions){
       visits[id]=1;
     }
   }
+  // A pod stays with its carrier until the hands reach a free bay.
+  // A taken or diverted robot releases the space immediately.
+  function cancelDelivery(b){
+    if(b.bay)b.bay.owner=null;
+    b.bay=null;
+    b.rig.basket?.position.set(0,4,-16);
+  }
+  function delivery(b,opening=false){
+    const bays=world.post?.bays;
+    const free=d=>!d.ready&&!d.owner;
+    const bay=bays&&(free(bays[1])&&b.id===2?bays[1]:bays.find(free));
+    if(!bay)return false;
+    const stand=map.stand(bay.point,31,bay===bays[0]?-1:1);
+    if(!stand)return false;
+    bay.owner=b;b.bay=bay;bay.stand=stand;
+    b.parcel(true);
+    b.rig.basket.position.set(0,6,19);
+    b.can.vessel.visible=false;
+    if(opening){
+      b.root.position.copy(stand);
+      b.turn=b.root.rotation.y=Math.atan2(bay.point.x-stand.x,bay.point.z-stand.z);
+    }
+    return true;
+  }
   function destination(b){
     if(b.leave)return {stand:exit};
+    if(b.bay)return {stand:b.bay.stand,target:b.bay.point,duty:'load'};
     if(b.visit)return b.visit;
     if(b.guest){
       const trip=nextVisit++;
       const list=trip%2?west:east;
       if(trip>=0&&list.length){
         visit(b,list,Math.floor(trip/2)%list.length);
-        if(b.visit)return b.visit;
+        if(b.bay)return {stand:b.bay.stand,target:b.bay.point,duty:'load'};
+    if(b.visit)return b.visit;
       }
       const plant=garden.fields[2][3];
       return {duty:'sample',target:plant.tip,stand:map.ground(plant.tip.clone().add(V(-34,0,12)))};
@@ -231,6 +257,13 @@ export function crew(scene,land,world,actions){
   }
   function resume(b){
     b.mode='walk';b.wait=0;b.wave=-10;b.trip=b.job=null;b.gait=0;
+    if(b.interrupted){
+      // Keep the pod on the robot's back through a swim or ibex ride.
+      // Rebook a free bay once ashore, or take it to the underground nursery.
+      b.interrupted=false;
+      if(b.id===1||!delivery(b))send(b,b.depart);
+      return;
+    }
     // A deliberate placement next to a wildflower gives it priority.
     const p=b.root.position;
     if(b.id!==1&&!b.rig.loaded&&(p.x<600||p.x>1100)){
@@ -274,6 +307,26 @@ export function crew(scene,land,world,actions){
     if(!aligned&&job.start==null)return;
     job.start??=t;
     const age=t-job.start;
+    if(duty==='load'){
+      const f=S(age,.09,1.05);
+      b.reach=S(age,0,.64)*(1-S(age,1.07,1.54));
+      b.body.rotation.x=.25*b.reach;
+      if(b.bay){
+        const local=b.body.worldToLocal(target.clone());
+        const basket=b.rig.basket;
+        basket.position.set(0,6,19).lerp(local,f);
+        basket.position.y+=Math.sin(f*Math.PI)*9;
+        if(f===1&&world.post.deposit(b.bay,b)){
+          b.bay=null;
+          b.parcel(false);
+        }
+      }
+      if(age>=1.56){
+        b.job=null;
+        if(!b.guest)b.carrying=garden.fields[b.id][b.index].phase!=='water'||b.water>.0001;
+      }
+      return;
+    }
     if(duty&&duty!=='water'){
       const gathering=duty==='collect',sampling=duty==='sample'||duty==='survey';
       const reach=S(age,0,.52)*(1-S(age,1.24,1.8));
@@ -295,7 +348,10 @@ export function crew(scene,land,world,actions){
       if(!gathering)plant.pollinate(t);
       else supply.harvests=(supply.harvests||0)+1;
       nextSeed(b,t);
-      if(gathering&&b.depart&&supply.harvests%4===1&&people.length>=3)send(b,b.depart);
+      if(gathering&&b.depart){
+        const underground=supply.harvests%4===1&&people.length>=3;
+        if(underground||(world.post&&!delivery(b)))send(b,b.depart);
+      }
       return;
     }
     if(filling&&b.rig.loaded&&age>.25){
@@ -376,6 +432,7 @@ export function crew(scene,land,world,actions){
   function send(b,arrive){
     if(b.mode!=='walk'||b.leave)return;
     b.job=b.visit=b.trip=null;b.wait=0;b.stream(now);b.probe(now);b.body.rotation.x=0;
+    cancelDelivery(b);
     b.leave=arrive;
   }
   function resetRide(b){
@@ -410,8 +467,9 @@ export function crew(scene,land,world,actions){
   }
   let serial=3;
   world.team={
-    people,trail,send,
+    people,trail,send,delivery,
     remove(b){
+      cancelDelivery(b);
       if(held===b){held=null;world.dragging=false}
       resetRide(b);b.stream(now);b.probe(now);b.wake.visible=false;b.body.rotation.x=0;
       b.rig.can.vessel.rotation.x=0;

@@ -8,10 +8,12 @@ import {traffic} from '../folded-paper/traffic.js';
 import {ibex} from '../folded-paper/ibex.js';
 import {garden} from '../folded-paper/bloom.js';
 import {path} from '../folded-paper/path.js';
-function valley(){
+import {seedPost} from '../folded-paper/seed-post.js';
+function valley(withGliders=false){
   const scene=new T.Scene(),mineScene=new T.Scene(),world={hull:V(),swimmers:[]};
   const land=landscape(scene,null),actions=[];
   const herd=ibex(scene,actions,land,world),bloom=garden(scene,land,actions,world,path(scene,land));
+  const post=withGliders?seedPost(scene,land,actions,world):null;
   const skiff=harbour(scene,world,[]),crewTick=crew(scene,land,world,[]);
   const net=traffic(mineScene,{scene,world},{activate(){}});
   const plan={width:1600,lip:189,x:800,docks:[765,1390,2090,2770,3401,4110],mouth:800,h:5250,edge:310,ratio:.96};
@@ -21,7 +23,7 @@ function valley(){
     for(let i=0;i<Math.round(seconds*20);i++){
       t+=.05;
       herd(t,null,.05);bloom(t,null,.05);
-      skiff(t,null,.05);crewTick(t,null,.05);net.step(t,.05);
+      post?.(t,null,.05);skiff(t,null,.05);crewTick(t,null,.05);net.step(t,.05);
       observe?.(t);
     }
   }
@@ -209,5 +211,80 @@ test('Gardeners cross both meadows and tend individual wildflowers at close rang
     }
   });
   assert.ok(Math.min(...tended)<360&&Math.max(...tended)>1300);
+  assert.deepEqual(world.irrigation.blooms,[5,0,5]);
+});
+
+test('A courier hands over a basket, the glider sows it and flowers grow on dry ground',()=>{
+  const {world,scene,actions,advance}=valley(true);
+  const {post}=world;
+  const [bay]=post.bays;
+  const courier=bay.owner;
+  const gliders=scene.children.filter(o=>o.name==='Seed glider');
+  const flowers=scene.children.filter(o=>o.name==='Alpine wildflowers').flatMap(o=>o.children);
+  advance(.95);
+  assert.equal(gliders.filter(o=>o.visible).length,1);
+  assert.ok(courier.rig.loaded&&courier.job.duty==='load');
+  assert.ok(courier.rig.basket.getWorldPosition(V()).distanceTo(bay.point)<6);
+  advance(.45);
+  assert.equal(post.deliveries,1);
+  assert.ok(!courier.rig.loaded&&bay.ready);
+  advance(2.5);
+  assert.equal(post.departures,1);
+  assert.ok(scene.getObjectByName('Airborne seeds').visible);
+  assert.equal(flowers.filter(o=>o.visible).length,0);
+  advance(4);
+  const meadow=flowers.filter(o=>o.visible);
+  assert.equal(meadow.length,9);
+  assert.ok(meadow.every(o=>o.position.y>4));
+  actions.find(a=>a.name==='Seed glider').run(7.9);
+  advance(1);
+  assert.equal(post.departures,2);
+  advance(7);
+  assert.equal(flowers.filter(o=>o.visible).length,18);
+});
+
+test('Picking up a courier frees the berth and does not manufacture seeds',()=>{
+  const {net,world,advance}=valley(true);
+  const {post}=world;
+  advance(.55);
+  const a=net.actors.find(a=>a.slot===post.bays[0].owner);
+  net.take(a);
+  assert.equal(post.bays[0].owner,null);
+  advance(7);
+  assert.equal(post.deliveries,0);
+  assert.equal(post.departures,1);
+  let replacement=false;
+  advance(14,()=>{
+    const courier=post.bays[0].owner;
+    if(courier?.job?.duty==='load'&&courier.rig!==a.rig)replacement=true;
+  });
+  assert.ok(replacement);
+  assert.equal(post.deliveries,1);
+  net.put(a,{p:{x:923,y:713},v:V()});
+  advance(1);
+  assert.equal(a.slot.mode,'swim');
+  assert.ok(a.rig.loaded);
+  advance(120);
+  assert.ok(post.deliveries>1);
+  assert.ok(world.irrigation.harvests>0);
+});
+
+test('Gardeners and returning couriers keep supplying the gliders over repeated shifts',()=>{
+  const {world,advance}=valley(true);
+  const {post}=world;
+  const sources=new Set();
+  advance(420,()=>{
+    const onDeck=post.bays.filter(b=>b.ready).length;
+    assert.equal(post.departures+onDeck,1+post.deliveries);
+    for(const bay of post.bays){
+      if(!bay.owner)continue;
+      assert.ok(!bay.ready&&bay.owner.rig.loaded);
+      assert.ok(world.team.people.includes(bay.owner));
+      if(bay.owner.job?.duty==='load')sources.add(bay.owner.guest?'courier':'garden');
+    }
+  });
+  assert.equal(sources.size,2);
+  assert.ok(post.departures>=15);
+  assert.ok(world.irrigation.samples>=6);
   assert.deepEqual(world.irrigation.blooms,[5,0,5]);
 });

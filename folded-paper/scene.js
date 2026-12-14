@@ -1,7 +1,7 @@
 import {sky} from './sky.js';
 import {swifts} from "./swifts.js";
 import {ibex} from "./ibex.js";
-import {gardener} from "./gardener.js";
+import {seedPost} from "./seed-post.js";
 import {strata} from "./strata.js";
 import {path} from "./path.js";
 import {village} from "./village.js";
@@ -25,8 +25,9 @@ export async function makePaper(renderer,schedule){
   const ledges=path(scene,land),actions=[];
   const pleats=strata(scene,land);
   const world={hull:V(),swimmers:[],dragging:false,scan:-10,pollinate:-10};
+  const post=seedPost(scene,land,actions,world);
   const updates=[
-    sky(scene,actions,world),swifts(scene,world),ibex(scene,actions,land,world),gardener(scene,land,actions,world),
+    sky(scene,actions,world),swifts(scene,world),ibex(scene,actions,land,world),post,
     village(scene,land,actions),railway(scene,actions,world),forest(scene,land),
     garden(scene,land,actions,world,ledges),lake(scene,world),falls(scene),harbour(scene,world,actions),crew(scene,land,world,actions)
   ];
@@ -56,7 +57,7 @@ export async function makePaper(renderer,schedule){
     button.style.width=Math.max(w/scale,action.grab?31:42)+'px';
     button.style.height=Math.max(h/scale,42)+'px';
   };
-  const mobile=fixed.map((a,i)=>({a,i})).filter(({a})=>a.name==='Irrigation skiff'||a.name==='Seed rover');
+  const mobile=fixed.map((a,i)=>({a,i})).filter(({a})=>a.name==='Irrigation skiff');
   const surface={
     world,scene,
     view(){return {left,start,scale,width,height,rect:controls.getBoundingClientRect()}},
@@ -65,7 +66,7 @@ export async function makePaper(renderer,schedule){
       if(!dt)return;
       age+=dt;
       // Keep the skiff and gardeners in sync with the underground clock.
-      updates[2](age,null,dt);
+      updates[2](age,null,dt);post(age,null,dt);
       updates.at(-2)(age,null,dt);updates.at(-1)(age,null,dt);
     }
   };
