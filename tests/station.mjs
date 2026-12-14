@@ -117,63 +117,103 @@ test('The grow room uses vacant pots and never plants into a growing or harvesti
   assert.ok(mine.plant(4));
 });
 
-test('The same printed volumes ride to the library, open, and fly back on both layouts',()=>{
+test('The press sends new copies up for inspection and the librarian files accepted books',()=>{
   for(const width of [1600,900]){
     const scene=new T.Scene(),mine=station(scene),plan=floors(width);
     mine.layout(plan);
-    const top=scene.getObjectByName('Library'),press=scene.getObjectByName('Printing press');
+    const library=scene.getObjectByName('Library'),press=scene.getObjectByName('Printing press');
     const platen=press.getObjectByName('Letterpress platen');
-    const volumes=scene.getObjectsByProperty('name','Bound volume');
-    const car=scene.getObjectByName('Book carriage');
-    assert.equal(volumes.length,2);
-    const shelf=top.position.clone().add(new T.Vector3(64*top.scale.x,-38,-198));
-    const log=volumes.map(()=>new Set());
-    const previous=volumes.map(b=>b.position.clone());
+    const line=scene.getObjectByName('Book line'),car=line.getObjectByName('Book carriage');
+    const stamped=new Set(),delivered=new Set(),read=new Set();
     for(let frame=0;frame<1300;frame++){
-      mine.update({...plan,t:frame*.04,dt:frame?.04:0,centre:plan.rows[4],span:1200});
-      const below=top.position.y-car.position.y;
+      mine.update({...plan,t:frame*.04,dt:.04,centre:plan.rows[4],span:1200});
+      const below=library.position.y-car.position.y;
       if(below>49&&below<140&&Math.abs(car.position.x-plan.x)>53)
         assert.ok(car.position.z<-34,'The carriage must pass behind the upper footbridge');
-      volumes.forEach((book,i)=>{
+      for(const book of line.children){
+        if(book.name!=='Bound volume')continue;
         const p=book.position,leaf=book.getObjectByName('Turning page');
-        const events=log[i];
-        if(frame)assert.ok(p.distanceTo(previous[i])<50,'Book jumped between stations');
-        previous[i].copy(p);
-        if(platen.position.y<-17&&Math.abs(p.x-press.position.x)<1&&Math.abs(p.y-press.position.y+26)<1)
-          events.add('stamped');
-        if(p.distanceTo(shelf)<.01)events.add('shelved');
-        if(leaf.visible&&leaf.rotation.z>1&&leaf.rotation.z<2&&p.y>top.position.y-105)events.add('reading');
-        if(p.y>top.position.y+70&&p.z>140)events.add('lobbed');
-        if(p.y>top.position.y+30&&p.z<0)events.add('slipped out');
-        if(p.y<top.position.y-300&&p.y>press.position.y+240){
-          if(p.distanceTo(car.position)<.01)events.add('delivered');
-          else if(leaf.visible)events.add('flying back');
+        if(platen.position.y<-17&&Math.abs(p.x-press.position.x)<1&&Math.abs(p.y-press.position.y+26)<1){
+          assert.ok(!read.has(book),'An inspected copy cannot return to the press');
+          stamped.add(book);
+        }
+        if(p.y<library.position.y-300&&p.y>press.position.y+240){
+          assert.ok(p.distanceTo(car.position)<.01,'Books travel between rooms by carriage only');
+          delivered.add(book);
           if(width===900){
             const x=450+(p.x-450)/(1-p.z/2440);
             assert.ok(x>39&&x<120,'Keep the book inside the left margin on phones');
           }
         }
-      });
+        if(leaf.visible&&leaf.rotation.z>1&&leaf.rotation.z<2)read.add(book);
+      }
     }
-    for(const record of log)for(const evt of ['stamped','delivered','shelved','reading','flying back'])
-      assert.ok(record.has(evt),evt);
-    assert.ok(log.some(r=>r.has('lobbed'))&&log.some(r=>r.has('slipped out')));
+    const filed=library.getObjectsByProperty('name','Shelved volume');
+    assert.ok(filed.length>=2);
+    assert.ok(filed.every(book=>read.has(book)));
+    assert.ok(filed.some(book=>stamped.has(book)&&delivered.has(book)));
+    assert.ok(delivered.size>=3,'New copies should keep arriving');
   }
 });
 
-test('Only a visitor click wakes the pocket editions, and they return to their shelf',()=>{
+test('A rejected copy tumbles down the shaft, splashes once and never reappears',()=>{
+  for(const width of [1600,900]){
+    const scene=new T.Scene(),mine=station(scene),plan=floors(width);
+    mine.layout(plan);
+    const book=scene.getObjectByName('Bound volume'),splash=scene.getObjectByName('Book splash');
+    const brows=scene.getObjectByName('Frown');
+    mine.activate(4,0,true);
+    let annoyed=false,released=false,descending=false,impacts=0,wet=false;
+    for(let frame=0;frame<1000;frame++){
+      const oldY=book.position.y;
+      const centre=released?plan.h-200:plan.rows[4];
+      mine.update({...plan,t:frame*.04,dt:.04,centre,span:400});
+      if(brows.visible)annoyed=true;
+      if(book.parent===scene){
+        assert.ok(annoyed);
+        released=true;
+        assert.equal(book.getObjectByName('Turning page').visible,false);
+        if(descending)assert.ok(book.position.y<oldY);
+        if(book.position.y<-plan.rows[4]-220){
+          descending=true;
+          assert.ok(Math.abs(book.position.x-plan.x)<55);
+        }
+      }
+      if(splash.visible&&!wet){
+        impacts++;
+        assert.ok(descending);
+        assert.equal(book.parent,null);
+        assert.equal(splash.position.y,112-plan.h);
+        assert.ok(oldY>splash.position.y&&oldY-splash.position.y<120,'Only splash on contact');
+        assert.ok(splash.position.z<-90,'The book lands beyond the walkway');
+      }
+      wet=splash.visible;
+      if(impacts)assert.equal(book.parent,null);
+    }
+    assert.equal(impacts,1);
+    assert.ok(!wet);
+  }
+});
+
+test('Full shelves descend as a unit, leaving a clean row for new deliveries',()=>{
   const scene=new T.Scene(),mine=station(scene),plan=floors(1600);
   mine.layout(plan);
-  const books=scene.getObjectsByProperty('name','Pocket edition');
-  assert.equal(books.length,3);
-  const roost=books.map(b=>b.position.clone());
-  const tick=t=>mine.update({...plan,t,dt:.05,centre:plan.rows[4],span:950});
-  mine.activate(4,0);
-  for(let f=0;f<40;f++)tick(f*.05);
-  books.forEach((b,i)=>assert.ok(b.position.equals(roost[i])));
-  mine.activate(4,2,true);
-  for(let f=40;f<80;f++)tick(f*.05);
-  books.forEach(b=>assert.ok(b.position.y>85));
-  for(let f=80;f<140;f++)tick(f*.05);
-  books.forEach((b,i)=>assert.ok(b.position.equals(roost[i])));
+  const library=scene.getObjectByName('Library');
+  let first,lowered=false;
+  for(let frame=0;frame<2500;frame++){
+    mine.update({...plan,t:frame*.08,dt:.08,centre:plan.rows[4],span:1200});
+    if(frame%10)continue;
+    const books=library.getObjectsByProperty('name','Shelved volume');
+    if(!books.length)continue;
+    first??=books[0];
+    const locations=books.map(b=>b.getWorldPosition(new T.Vector3()));
+    assert.equal(new Set(locations.map(p=>p.toArray().join(','))).size,books.length);
+    assert.ok(books.length<=14);
+    assert.ok(books.includes(first));
+    if(books.length>7){
+      assert.equal(first.getWorldPosition(new T.Vector3()).y,library.position.y-88);
+      lowered=true;
+    }
+  }
+  assert.ok(lowered);
 });

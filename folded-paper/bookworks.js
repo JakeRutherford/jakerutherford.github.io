@@ -4,8 +4,9 @@ import {worker} from './crew.js';
 const {PI,sin,cos}=Math;
 const enamel=0x0c595d,teal=0x238884,wood=0x733524,walnut=0x43252a,vermilion=0xcd4927;
 const cream=0xfff3d4,lit=0xffdc83;
-const cycle=17;
-const dock=V(-213,-26,10),feed=V(147,-26,10),slot=V(64,-38,-198);
+const cycle=17,release=11.12,fileAt=12.34;
+const dock=V(-213,-26,10),feed=V(147,-26,10),launch=V(-182,12,93);
+const covers=[vermilion,teal,0x314974,0x985037,0x63905a,0x9a334c,0x297680];
 const polar=(x,y,z,r,a)=>V(x+cos(a)*r,y+sin(a)*r,z);
 function hoop(c,x,y,z,r,w,col=brass,mat=foil,n=32){
   for(let i=0;i<n;i++){
@@ -13,12 +14,12 @@ function hoop(c,x,y,z,r,w,col=brass,mat=foil,n=32){
   }
 }
 
-// Two bound signatures pivot on a common spine. The same crease opens for
-// reading, turns a leaf, and lets a discarded book fly on its own pages.
-function volume(parent,tint){
-  const root=group(parent),hinge=group(root),left=group(hinge),right=group(hinge),leaf=group(hinge);
-  root.name='Bound volume';leaf.name='Turning page';
-  const c=new Cuts(),gilding=[];
+// Print a fresh copy for each delivery. Copies of the same binding share
+// geometry, including a single closed mesh for books filed in the stacks.
+function binding(tint){
+  const hinge=new T.Group(),left=group(hinge),right=group(hinge),leaf=group(hinge);
+  leaf.name='Turning page';
+  const c=new Cuts();
   for(const s of [-1,1]){
     c.box(V(s*19,-6,0),39,2.6,54,tint);
     c.box(V(s*18,-2.6,0),36,5,51,cream);
@@ -31,18 +32,35 @@ function volume(parent,tint){
         new T.Quaternion().setFromAxisAngle(V(0,1,0),PI/4));
     }
     for(let j=0;j<8;j++)c.box(V(s*18,.16,-17+j*4.9),j%4===3?15:25,.46,1.35,j?ink:vermilion);
-    for(const part of c.finish(s<0?left:right))if(part.material===foil)gilding.push(part);
+    c.box(V(s*19,-3.8,-26.9),38,7.6,1.3,tint);
+    c.finish(s<0?left:right);
   }
   c.box(V(18,.48,0),36,.6,50,ivory);
   for(let j=0;j<6;j++)c.box(V(18,1,-12+4*j),22,.5,1,ink);
   c.finish(leaf);
-  return {root,gilding,pose(open,flip=0,flutter=0){
-    hinge.position.x=-19*(1-open);
-    const angle=open*(.26+flutter);
-    left.rotation.z=-PI*(1-open)-angle;
-    right.rotation.z=angle;
-    leaf.visible=open>.95;
-    leaf.rotation.z=L(angle,PI-angle,flip);
+
+  const closed=new T.Group();
+  c.box(V(),38,14,52,cream);
+  for(const s of [-1,1])c.box(V(0,s*6,0),39,3,54,tint);
+  c.box(V(0,0,-26.9),39,15,1.5,tint);
+  for(const x of [-15,15])c.box(V(x,0,-27.8),1.6,14,1,gold);
+  c.box(V(4,0,-27.8),10,11,1,cream);
+  c.box(V(4,0,-28.4),1.5,8,.5,ink);
+  c.finish(closed);
+  return {closed,print(parent){
+    const root=group(parent);
+    root.name='Bound volume';
+    const fold=hinge.clone(),[l,r,page]=fold.children;
+    const gilding=[...l.children,...r.children].filter(m=>m.material===foil);
+    root.add(fold);
+    return {root,gilding,closed,pose(open,flip=0){
+      fold.position.x=-19*(1-open);
+      const angle=open*.26;
+      l.rotation.z=-PI*(1-open)-angle;
+      r.rotation.z=angle;
+      page.visible=open>.95;
+      page.rotation.z=L(angle,PI-angle,flip);
+    }};
   }};
 }
 
@@ -192,51 +210,65 @@ function printingPress(g,{tube,beacon,halo}){
   };
 }
 
-// The three little pocket editions roost on top of the reference shelf.
-// Start them in sequence and let them land in their original places.
-function pocketEditions(g){
-  const books=[vermilion,enamel,0xec9e29].map((colour,i)=>{
-    const book=volume(g,colour);
-    book.root.scale.setScalar(.73);
-    book.root.name='Pocket edition';
-    const x=23+41*i;
-    const route=new T.CatmullRomCurve3([
-      V(x,32,-201),V(x,94,-167),V(-45,113+17*i,-76),
-      V(-178,117+18*i,18),V(-80,109+25*i,118),
-      V(117,109+27*i,65),V(151,116+12*i,-77),V(x,94,-167),V(x,32,-201)
-    ]);
-    return {...book,route};
+// Each tray holds seven upright books. When the last slot is filled
+// the whole tray descends one level, bringing an empty shelf into reach.
+function bookcase(g,bindings){
+  const c=new Cuts(),oak=0x9c582c;
+  c.box(V(64,-54,-236),146,203,9,walnut);
+  for(const x of [-9,137]){
+    c.box(V(x,-39,-202),7,162,71,wood);
+    c.box(V(x,-39,-165),2,159,3,brass,foil);
+  }
+  c.box(V(64,-137,-201),153,44,78,wood);
+  // A fixed row of reference books hides the top of the mechanism.
+  c.box(V(64,11,-160),144,46,12,walnut);
+  for(let j=0;j<13;j++){
+    const x=1+j*10.5,h=26+(j*7)%13;
+    c.box(V(x,-10+h/2,-157),9.8,h,29,covers[(3*j)%covers.length]);
+    c.box(V(x,-1,-142),7,2,1,cream);
+  }
+  for(const y of [-114,-12,33]){
+    c.box(V(64,y,-161),154,6,44,oak);
+    c.box(V(64,y+1,-138),155,2,3,brass,foil);
+  }
+  c.finish(g);
+  const trays=Array.from({length:3},()=>{
+    const tray=group(g);
+    c.box(V(0,-23,0),138,5,66,oak);
+    c.box(V(0,-23,33),138,2,2,brass,foil);
+    c.finish(tray);
+    return {tray,stock:group(tray)};
   });
-  return time=>{
-    for(const [i,{root,route,pose}] of books.entries()){
-      const t=time-i*.38;
-      const f=T.MathUtils.clamp(t/3.55,0,1);
-      const wing=S(f,.03,.14)*(1-S(f,.85,.97)),beat=sin(9*tau*f);
-      root.position.copy(route.getPointAt(f));
-      root.position.y+=wing*beat*8;
-      root.rotation.set(.38*wing,sin(tau*f)*wing,.32*wing*cos(tau*f));
-      pose(wing,0,.34+.52*beat);
+  const x=i=>20*(i-3);
+  for(let i=0;i<7;i++){
+    const book=bindings[i].closed.clone();
+    book.position.x=x(i);book.rotation.set(0,-PI,PI/2,'YXZ');
+    trays[0].stock.add(book);
+  }
+  const slot=()=>V(64+x(trays[1].stock.children.length),-39,-195);
+  function file({root,closed}){
+    const stock=trays[1].stock;
+    root.name='Shelved volume';
+    root.clear().add(closed.clone());
+    root.position.set(x(stock.children.length),0,0);
+    root.rotation.set(0,-PI,PI/2,'YXZ');
+    stock.add(root);
+  }
+  function update(u){
+    const shift=trays[1].stock.children.length===7?S(u,13.8,16.5):0;
+    trays.forEach(({tray},i)=>tray.position.set(64,-39+(i-1-shift)*49,-195));
+    if(shift===1){
+      const lower=trays.shift();
+      lower.stock.clear();
+      lower.tray.position.y=10;
+      trays.push(lower);
     }
-  };
+  }
+  return {slot,file,update};
 }
 
 function library(g,{halo,tube}){
-  const c=new Cuts(),rnd=random(433);
-  // A reference shelf at arm's height. Leave the middle bay open.
-  const oak=0x9c582c;
-  c.box(V(64,-40,-236),131,160,9,walnut);
-  for(const x of [0,128])c.box(V(x,-40,-202),7,160,71,wood);
-  for(const y of [-114,-81,-49,-13,23]){
-    c.box(V(64,y,-202),134,6,70,oak);
-    c.box(V(64,y+1,-166),135,2,3,brass,foil);
-    for(let j=0;j<10;j++){
-      if(y===-49&&j>=2&&j<=7||y===23)continue;
-      const h=17+7*rnd();
-      c.box(V(11.5+j*11.7,y+3+h/2,-192),10.5,h,40,
-        [vermilion,teal,ivory,brass,ink][Math.floor(5*rnd())]);
-      c.box(V(11.5+j*11.7,y+11,-171),8,2,2,cream);
-    }
-  }
+  const c=new Cuts(),oak=0x9c582c;
   // A library ladder and a runner stitched to the floor.
   for(const x of [-153,-110])tube(c,V(x,-117,-148),V(x+17,113,-277),3.6,wood);
   for(let j=0;j<=9;j++){
@@ -312,41 +344,53 @@ function library(g,{halo,tube}){
     };
     return {side,hand,elbow,upper:link(enamel),lower:link(cream)};
   });
+  // Angled brows and a quick double take precede the librarian's verdict.
+  const brows=group(head);
+  brows.name='Frown';
+  for(const s of [-1,1])c.rod(V(s,1,18),V(s*11,5,18),1.55,vermilion,undefined,1.25);
+  c.finish(brows);
   let phase=0;
-  return (u,open,held,toss,dt,boost)=>{
+  return (u,open,slot,toss,dt,boost)=>{
     phase+=dt*(.57+boost*3);
     orbit.rotation.set(.27*cos(phase),phase,.37);
-    const shelf=S(u,.6,3.4)*(1-S(u,5.65,7.55));
-    const read=S(u,5.65,7.55)*(1-S(u,10.63,12.58));
-    const front=toss?S(u,10.63,12.58):0;
-    const put=toss?0:S(u,10.63,12.58);
-    const back=S(u,13.06,15.78);
-    const turn=-1.5-1.64*(shelf+put)+1.5*(read+front);
-    const yaw=L(turn,-1.5,back);
-    const x=L(-158+222*(shelf+put)+147*(read+front),-158,back);
-    const z=L(10-105*(shelf+put)-23*read+33*front,10,back);
-    const gait=sin(11*u)*Math.max(sin(PI*shelf),sin(PI*read),sin(PI*front),sin(PI*put),sin(PI*back));
+    const approach=S(u,.63,2.7);
+    const walk=S(u,8.19,toss?10.48:11.48);
+    const back=S(u,toss?12.65:13.04,15.69);
+    const read=approach*(1-S(u,7.78,8.83));
+    const annoyed=toss?S(u,6.83,7.35)*(1-S(u,11.65,12.4)):0;
+    const recoil=annoyed*(1-S(u,7.74,8.52));
+    const wind=toss?S(u,10.29,10.81)*(1-S(u,10.81,release)):0;
+    const fling=toss?S(u,10.8,release)*(1-S(u,11.24,11.84)):0;
+    const look=toss?S(u,11.17,11.89)*(1-S(u,12.42,13.24)):0;
+    const yaw=L(L(-1.5+1.5*approach,toss?-.85:-PI,walk),-1.5,back);
+    const x=L(L(-158+147*approach,toss?-133:slot.x,walk),-158,back);
+    const z=L(L(10-23*approach,toss?42:-84,walk),10,back);
+    const gait=sin(11*u)*Math.max(sin(PI*approach),sin(PI*walk),sin(PI*back));
     root.position.set(x,-119+3*Math.abs(gait),z);
     root.rotation.y=yaw;
     legs[0].rotation.x=.47*gait;legs[1].rotation.x=-.47*gait;
-    const throwUp=toss?S(u,12.03,12.46)*(1-S(u,12.59,13.16)):0;
-    head.rotation.x=.14*read+.13*held-.32*throwUp+.045*sin(5*u);
-    head.rotation.y=.29*sin(5*u)*read+.42*sin(3*u)*(1-held);
-    body.rotation.x=.1*held-.18*throwUp;
+    brows.visible=annoyed>.5;
+    head.rotation.x=.22*read-.22*recoil-.24*wind-.32*fling+.55*look+.042*sin(tau*u);
+    head.rotation.z=.23*recoil;
+    head.rotation.y=.19*sin(5*u)*read+.53*sin(14*u)*annoyed*(1-walk)-.38*look;
+    body.rotation.x=.08*read-.17*recoil-.24*wind+.22*fling+.23*look;
     const local=(a,b,d)=>V(a,b,d).applyAxisAngle(V(0,1,0),yaw).add(root.position);
-    const reach=S(u,2.92,3.78)*(1-S(u,5.1,5.98))+(toss?0:S(u,12.2,13));
-    const p=local(0,77-26*read+54*throwUp,48+9*read);
-    p.lerp(dock,1-S(u,.35,1.13)).lerp(slot,reach);
-    if(toss)p.lerp(V(-11,12,98),S(u,12.1,12.53));
-    const angle=L(yaw*S(u,.3,1.6),-PI,reach);
+    const reach=toss?0:S(u,11.47,fileAt);
+    const held=S(u,0,.36)*(1-S(u,toss?release:fileAt,toss?11.53:12.92));
+    const p=local(0,80-29*read+39*wind+51*fling,52+5*read+16*recoil+10*wind);
+    p.lerp(dock,1-S(u,.35,1.14)).lerp(slot,reach);
+    if(toss)p.lerp(launch,fling);
+    const angle=yaw*S(u,.3,1.58),upright=toss?0:S(u,8.79,10.59);
+    const roll=upright*PI/2;
     for(const {side:s,hand,elbow,upper,lower} of arms){
       const shoulder=local(s*20,66,0);
-      const grip=V(s*(21+16*open),0,3).applyAxisAngle(V(0,1,0),angle).add(p);
+      const grip=V(s*(21+16*open-11*reach),0,3-38*reach)
+        .applyAxisAngle(V(0,0,1),roll).applyAxisAngle(V(0,1,0),angle).add(p);
       hand.position.copy(local(s*30,34,13+12*s*gait)).lerp(grip,held);
       elbow.position.lerpVectors(shoulder,hand.position,.5).add(local(s*14,-13,1).sub(root.position));
       upper(shoulder,elbow.position);lower(elbow.position,hand.position);
     }
-    return {p,angle,read};
+    return {p,angle,roll,read};
   };
 }
 
@@ -383,8 +427,58 @@ function cableway(g,plan,top,bottom){
   return path;
 }
 
+// Short paper crests and droplets rise once, followed by two widening ripples.
+function impact(scene){
+  const root=group(scene),c=new Cuts(),rnd=random(795);
+  root.name='Book splash';root.visible=false;
+  const crown=group(root);
+  for(let j=0;j<15;j++){
+    const a=j*tau/15,h=28+rnd()*60;
+    const rim=(r,y,t)=>V(r*cos(t),y,r*sin(t));
+    const left=rim(16,0,a),right=rim(16,0,a+tau/15);
+    const peak=rim(42+rnd()*23,h,a+.22),fold=rim(38,h*.26,a+.21);
+    c.tri(left,peak,fold,0x88e1dd);c.tri(fold,peak,right,ivory);
+  }
+  c.finish(crown,false);
+  const drops=Array.from({length:13},(_,i)=>{
+    const dot=group(root);
+    c.tri(V(-5,0,0),V(0,12,2),V(5,0,0),cream);
+    c.tri(V(-5,0,0),V(0,-8,3),V(5,0,0),0x77e1dd);
+    c.finish(dot,false);
+    return {dot,a:tau*i/13,r:69+53*rnd(),h:60+72*rnd(),duration:.55+.46*rnd()};
+  });
+  const rings=[0,1].map(i=>{
+    const ring=group(root);
+    c.ring(V(),84,2.7,i?0x84e2df:cream,undefined,20);
+    c.finish(ring,false);
+    return ring;
+  });
+  return (p,t)=>{
+    root.position.copy(p);
+    root.visible=t>=0&&t<1.75;
+    if(!root.visible)return;
+    crown.visible=t<.62;
+    crown.scale.set(1+t,.01+sin(PI*S(t,0,.62)),1+t);
+    for(const {dot,a,r,h,duration} of drops){
+      const f=t/duration;
+      dot.visible=f<1;
+      dot.position.set(cos(a)*r*f,4*h*f*(1-f),sin(a)*r*f);
+      dot.rotation.z=3*a+f*4;
+    }
+    rings.forEach((ring,i)=>{
+      const f=(t-.23*i)/1.52;
+      ring.visible=f>0&&f<1;
+      const k=.21+1.29*(1-(1-f)**2);
+      ring.scale.set(k,1,k);
+      ring.position.y=1-8*S(f,.4,1);
+    });
+  };
+}
+
 export function bookworks(scene,archive,press,tools){
   const tend=library(archive,tools),print=printingPress(press,tools);
+  const bindings=covers.map(binding),shelves=bookcase(archive,bindings);
+  const splash=impact(scene);
   const route=group(scene),c=new Cuts(),car=group(route);
   route.name='Book line';car.name='Book carriage';
   c.box(V(0,-11,0),67,7,68,enamel);
@@ -397,86 +491,94 @@ export function bookworks(scene,archive,press,tools){
   c.ball(V(0,-24,-31),13,13,10,brass,foil,12);
   c.rod(V(0,-24,-31),V(0,-24,-5),5,ink,foil);
   c.finish(car);
-  const books=[volume(route,vermilion),volume(route,teal)];
   const world=(room,p)=>V(room.position.x+p.x*room.scale.x,room.position.y+p.y,p.z);
   const printed=world.bind(null,press),shelved=world.bind(null,archive);
-  const flutter=pocketEditions(archive);
-  let track,returnPath,tumble,escape,clock=7.8,throwOn=-1,flight=5;
-  flutter(flight);
-  function layout(fixed,plan){
-    const top=shelved(dock),bottom=printed(dock);
-    track=cableway(fixed,plan,top,bottom);
-    const phone=plan.width===900,shaft=plan.x+(phone?66:24);
-    // A lob clears the aisle. A shelved book waits for the librarian
-    // to walk away, then slips out of its cubby under its own steam.
-    const edge=shelved(V(phone?-276:-164,-94,287));
-    tumble=new T.CatmullRomCurve3([
-      shelved(V(-11,12,98)),shelved(V(-58,98,174)),shelved(V(-119,52,235)),edge
-    ]);
-    escape=new T.CatmullRomCurve3([
-      shelved(slot),shelved(V(64,-38,-120)),shelved(V(77,27,-52)),
-      shelved(V(39,68,95)),shelved(V(-57,17,215)),edge
-    ]);
-    returnPath=new T.CatmullRomCurve3([
-      edge,V(shaft,top.y-235,315),
-      // Stop the spline bowing out of the viewport over a tall column of text.
-      ...(phone?[V(shaft,L(top.y,bottom.y,.38),318),V(shaft,L(top.y,bottom.y,.64),315)]:[]),
-      V(shaft,bottom.y+272,312),
-      printed(V(-155,195,140)),printed(V(12,213,152)),
-      printed(V(160,163,84)),printed(V(195,73,-8)),printed(V(194,-17,-5)),printed(feed)
-    ]);
+  let track,clock=5.4,round=0,slot=shelves.slot();
+  let toss=false,rejectNext=false;
+  let reading=bindings[0].print(route),fresh=bindings[1].print(route);
+  let falling=null,fallTime=0,splashTime=Infinity;
+  const water=V(),gravity=810,speed=232;
+  function layout(fixed,plan,waterY){
+    track=cableway(fixed,plan,shelved(dock),printed(dock));
+    // Just beyond the walkway in the reservoir, away from the sailboat.
+    water.set(plan.x+(plan.width===900?37:-26),waterY,-162);
   }
-  function update(state,attention,power){
-    const {dt,centre,span}=state;
-    route.visible=archive.visible||press.visible||
-      (centre+span/2>-archive.position.y&&centre-span/2<-press.position.y);
-    if(!route.visible)return;
-    if(flight<4.4)flutter(flight+=dt);
-    clock+=dt*(1+power*.72+attention*.32);
-    const u=clock%cycle,round=Math.floor(clock/cycle);
-    const toss=round%3===0||round===throwOn;
-    const open=S(u,6.86,7.68)*(1-S(u,10.24,11.13));
-    const grip=S(u,0,.36)*(1-S(u,3.77,4.2))+S(u,4.72,5.11)*(1-S(u,12.54,13.1));
-    const {p,angle,read}=tend(u,open,grip,toss,dt,attention);
-    print(u,dt,power);
-    const out=books[round%2],back=books[(round+1)%2];
+  function drop(dt){
+    splashTime+=dt;
+    if(falling){
+      const start=shelved(launch),distance=start.y-water.y;
+      fallTime+=dt;
+      const t=fallTime;
+      const fall=.5*gravity*t*t-speed*t;
+      // Clear the front of the landing, tumble in front of the rails
+      // and pass behind the pier on the final stretch.
+      const across=1-Math.max(0,1-t/.94)**2;
+      const down=S(fall/distance,.46,1);
+      const p=falling.position;
+      p.x=L(start.x,water.x,across);
+      p.y=start.y-fall;
+      p.z=L(L(start.z,289,S(t,0,.73)),water.z,down);
+      falling.rotation.set(t*4.4,archive.scale.x*(-.85-t*2.1),t*5.7,'YXZ');
+      if(fall>=distance){
+        falling.removeFromParent();
+        falling=null;
+        splashTime=0;
+      }
+    }
+    splash(water,splashTime);
+  }
 
-    // A print cycle runs in parallel with a lending cycle. The empty
-    // carriage returns while the other volume is under the press.
+  function update({dt,centre,span},attention,power){
+    // Keep the fall and impact going when the reader scrolls past the
+    // press. Gravity uses real seconds, even on a boosted press.
+    drop(dt);
+    route.visible=archive.visible||press.visible||centre+span/2>-archive.position.y;
+    if(!route.visible)return;
+    clock+=dt*(1+power*.72+attention*.32);
+    const u=clock%cycle;
+    if(round!==Math.floor(clock/cycle)){
+      round=Math.floor(clock/cycle);
+      // A requested rejection takes precedence. Skip a scheduled one
+      // if the librarian just threw the previous delivery away.
+      toss=rejectNext||(!toss&&round%4===1);
+      rejectNext=false;
+      reading=fresh;
+      slot=shelves.slot();
+      fresh=bindings[(round+1)%bindings.length].print(route);
+    }
+    const open=S(u,2.24,3.06)*(1-S(u,toss?7.49:7.75,toss?7.77:8.54));
+    const {p,angle,roll,read}=tend(u,open,slot,toss,dt,attention);
+    print(u,dt,power);
+
+    // The carriage travels down empty. The press makes a new copy
+    // while the librarian inspects the previous delivery.
     const travel=S(u,1.15,5.56)*(1-S(u,8.1,15.93));
     car.position.copy(track.getPointAt(travel));
     const enter=S(u,0,1.91),leave=S(u,4.73,7.92);
     const bed=feed.clone().lerp(V(0,-26,10),enter).lerp(dock,leave);
-    back.root.position.copy(u>=8.1?car.position:printed(bed));
-    back.root.rotation.set(0,0,0);
-    back.pose(0);
-    // The press stamps a gold blossom into a plain cover. Lose the foil
-    // behind the flywheel, while the returned book is out of sight.
-    for(const part of back.gilding)part.visible=u>=3;
+    fresh.root.position.copy(u>=8.1?car.position:printed(bed));
+    fresh.pose(0);
+    for(const part of fresh.gilding)part.visible=u>=3;
 
-    const release=toss?12.54:14;
-    if(u<release){
-      out.root.position.copy(shelved(p));
-      out.root.rotation.set(.5*read,archive.scale.x*angle,0,'YXZ');
-      out.pose(open,S((u-7.5)%1.27,.24,.91));
-    }else{
-      const f=(u-release)/(cycle-release),join=toss?.23:.32;
-      const wing=S(f,toss?.11:.065,toss?.23:.15)*(1-S(f,.81,.93));
-      const beat=sin(tau*(u-release)*1.86);
-      const pos=f<join?(toss?tumble:escape).getPointAt(f/join)
-        :returnPath.getPointAt((f-join)/(1-join));
-      pos.y+=beat*12*wing;
-      pos.x+=sin(f*tau*2)*14*wing;
-      out.root.position.copy(pos);
-      const tilt=toss?tau*S(f,0,join):0;
-      const yaw=toss?0:archive.scale.x*-PI*(1-S(f,.06,join));
-      out.root.rotation.set(.31*wing+tilt,yaw+.4*wing*sin(tau*f),.26*wing*sin(3*tau*f),'YXZ');
-      out.pose(wing,0,.45+.51*beat);
+    if(reading){
+      const {root}=reading;
+      root.position.copy(shelved(p));
+      root.rotation.set(.5*read,archive.scale.x*angle,roll,'YXZ');
+      reading.pose(open,S((u-3)%1.39,.25,.92));
+      if(toss&&u>=release){
+        falling=root;
+        scene.add(falling);
+        fallTime=0;
+        reading=null;
+      }else if(!toss&&u>=fileAt){
+        shelves.file(reading);
+        reading=null;
+      }
     }
+    shelves.update(u);
   }
   return {layout,update,toss(){
-    if(flight>=4.4)flight=0;
-    const round=Math.floor(clock/cycle);
-    if(throwOn!==round)throwOn=round+(clock%cycle>=10.63?1:0);
+    if(clock%cycle<6.83)toss=true;
+    else if(!toss||clock%cycle>=release)rejectNext=true;
   }};
 }

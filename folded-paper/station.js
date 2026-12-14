@@ -886,8 +886,9 @@ function perches(g,{x,docks,width}){
   c.finish(g);
 }
 
+const waterLevel=h=>-h+112;
 function reservoir(g,w,h,x){
-  const c=new Cuts(),rnd=random(4422),floor=group(g,V(0,-h+166,0));
+  const c=new Cuts(),rnd=random(4422),floor=group(g,V(0,waterLevel(h)+54,0));
   const basin=group(floor);
   for(let i=0;i<30;i++){
     const z=i*44-492;
@@ -963,7 +964,7 @@ export function station(scene){
         root.scale.x=side;
         root.position.set(x+side*423,-rows[i],0);
       });
-      books.layout(fixed,plan);
+      books.layout(fixed,plan,waterLevel(h));
       backing(fixed,plan,rooms);
     },
     activate(i,t,clicked=false){
