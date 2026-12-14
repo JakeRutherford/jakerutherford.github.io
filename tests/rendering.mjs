@@ -84,3 +84,35 @@ test('Packing preserves creases, bright ink and moving vertices',()=>{
   packPaper(scene);
   assert.equal(g.index,indices);
 });
+
+test('The opening sky stays clear until live frames advance, then traffic enters at the camera edges',async()=>{
+  const {sky}=await import('../folded-paper/sky.js');
+  const {project}=await import('../folded-paper/portrait.js');
+  for(const skyWidth of [954,1672,2048,3600]){
+    const scene=new T.Scene(),portrait=skyWidth===954;
+    const tick=sky(scene,[],{portrait,skyWidth});
+    const clouds=scene.getObjectsByProperty('name','Cirrus');
+    const trails=scene.getObjectsByProperty('name','Contrail');
+    const ships=Array.from({length:6},(_,i)=>scene.getObjectByName('Airliner '+(i+1)));
+    assert.ok(clouds.length&&trails.length);
+    const skyParts=[...clouds,...trails,...ships];
+    for(const dt of [0,0,.09,.09,.09,.09,.09]){
+      tick(0,null,dt);
+      assert.ok(skyParts.every(o=>!o.visible),'An airborne object was visible before the page was moving');
+    }
+    const entered=new Set();
+    for(let i=1;i<540;i++){
+      tick(i/30,null,1/30);
+      for(const ship of ships){
+        if(!ship.visible||entered.has(ship))continue;
+        const {x,z}=ship.position;
+        const projected=portrait?project(x,0,z).x:x;
+        assert.ok(Math.abs(projected-W/2)>skyWidth/2,ship.name+' appeared inside the view');
+        entered.add(ship);
+      }
+    }
+    assert.equal(entered.size,ships.length);
+    assert.ok(clouds.some(o=>o.visible));
+    assert.ok(trails.some(o=>o.visible&&o.geometry.drawRange.count>6));
+  }
+});

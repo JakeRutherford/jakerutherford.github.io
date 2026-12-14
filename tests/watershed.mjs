@@ -70,15 +70,21 @@ test('A launch diverts a crossing flight without slowing its forward motion',()=
   function flight(launch){
     const scene=new T.Scene(),actions=[];
     const step=sky(scene,actions,{});
-    if(launch)actions.find(a=>a.name==='Ridge beacon').run(0);
-    return {step,plane:scene.getObjectByName('Airliner 1')};
+    // Wait for the first arrival to be on its approach. Trigger the
+    // launch when the jet is about 3.6 seconds away from the pad.
+    const plane=scene.getObjectByName('Airliner 1');
+    let frame=0;
+    while((!plane.visible||plane.position.x<550)&&frame<600)step(++frame/30,null,1/30);
+    assert.ok(frame<600);
+    if(launch)actions.find(a=>a.name==='Ridge beacon').run(frame/30);
+    return {plane,step:()=>step(++frame/30,null,1/30)};
   }
   const normal=flight(false),diverted=flight(true);
   let maxHeight=0,maxDepth=0;
   for(let i=1;i<=180;i++){
     const a=normal.plane.position,b=diverted.plane.position;
-    normal.step(i/30,null,1/30);
-    diverted.step(i/30,null,1/30);
+    normal.step();
+    diverted.step();
     assert.equal(a.x,b.x);
     maxHeight=Math.max(maxHeight,Math.abs(row(a)-row(b)));
     maxDepth=Math.max(maxDepth,Math.abs(a.z-b.z));

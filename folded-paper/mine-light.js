@@ -73,7 +73,10 @@ export function illumination(canvas,scene,mobile){
   mesh(post,new T.PlaneGeometry(2,2),shader,false).frustumCulled=false;
   function draw({width,centre,middle,span,viewSpan,rows,edge,ratio:scale},w,h,dpr){
     const dist=width===900?2440:1910,rise=dist*.39;
-    const ratio=Math.min(dpr,mobile?1.55:1.6,Math.sqrt((mobile?1240000:2750000)/(w*h)));
+    // The shorter entrance buffer uses the same pixel density as the
+    // full descent, avoiding a resolution change as the viewer scrolls.
+    const fullHeight=1.6*viewSpan*w/width;
+    const ratio=Math.min(dpr,mobile?1.55:1.6,Math.sqrt((mobile?1240000:2750000)/(w*fullHeight)));
     const cw=Math.round(w*ratio),ch=Math.round(h*ratio);
     if(cw!==target.width||ch!==target.height){
       renderer.setSize(cw,ch,false);target.setSize(cw,ch);

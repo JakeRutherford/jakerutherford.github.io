@@ -150,7 +150,7 @@ function show({surfaceReady,targets,robots,moving,cave}){
         cave.image.close();
       }
     }
-    canvas.depths.style.transform='translate3d(0,'+cave.offset+'px,0)';
+    canvas.depths.style.transform='translate3d(0,'+cave.offset+'px,0) scaleY('+cave.fraction+')';
   }
   canvas.hand.hidden=!drag?.active;
   buttons(controls,targets);

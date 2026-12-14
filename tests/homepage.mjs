@@ -33,7 +33,7 @@ test('Every local dependency can be served from the static site directory',()=>{
     const type=file.pathname.split('.').pop();
     const references={
       html: /<(?:link|script|img|source)\b[^>]*?(?:src|srcset|href)="(?!data:|https:)([^"]+)"/g,
-      js: /(?:from\s*|new URL\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g,
+      js: /(?:from\s*|(?:new URL|import)\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g,
       css: /url\(['"]?([^'")]+)['"]?\)/g
     }[type];
     if(references)for(const [,url] of readFileSync(file,'utf8').matchAll(references))check(new URL(url,file));

@@ -34,7 +34,9 @@ export function ridge(scene,stock){
       const Y=L(y,610,u);
       const p=at(X,Y,L(spine,-529,u)+(rng()-.5)*55);
       xyz.push(p.x,p.y,p.z);
-      uv.push(X/1672,1-Y/941);
+      // Only the band from row 112 to 512 contains sampled ink. The
+      // extra margin around the snow line protects the mipmap edges.
+      uv.push(X/1672,1-(Y-112)/400);
       rgb.push(...new T.Color(0x7597b5).multiplyScalar(.69+rng()*.59).toArray());
       if(i&&j){
         const k=xyz.length/3-1;
@@ -63,7 +65,7 @@ export function ridge(scene,stock){
       uniform sampler2D art,limits;
       void main(){
         float bottom=texture2D(limits,vec2(coords.x,.5)).r;
-        float y=(1.-coords.y)*941.;
+        float y=112.+(1.-coords.y)*400.;
         float fade=smoothstep(bottom-22.,bottom,y);
         gl_FragColor=vec4(mix(texture2D(art,coords).rgb,shade,fade),1.);
       }`

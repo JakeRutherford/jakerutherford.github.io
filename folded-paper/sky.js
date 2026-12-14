@@ -1,3 +1,5 @@
+import {atDepth} from './portrait.js';
+import {W,portraitWidth} from './dimensions.js';
 import {T,mesh,V,Cuts,at,group,S,L,random,tau,ivory,gold,brass,foil,lamp,ink} from './craft.js';
 
 const vermilion=0xe34b25,pearl=0xfff8ea,slate=0x315365;
@@ -175,7 +177,7 @@ function liner(scene,trim){
 }
 // Sample each engine in world space. A strip stays in the air after
 // a turn, and even after its aircraft leaves the opposite edge.
-function contrail(scene,life,width,opacity){
+function contrail(scene,mat,life,width,opacity){
   const n=88,geo=new T.BufferGeometry(),indices=[],samples=[];
   const positions=new T.BufferAttribute(new Float32Array(n*6),3);
   const tints=new T.BufferAttribute(new Float32Array(n*8),4);
@@ -183,9 +185,12 @@ function contrail(scene,life,width,opacity){
     const k=i*2;indices.push(k-2,k-1,k,k,k-1,k+1);
   }
   geo.setAttribute('position',positions);geo.setAttribute('color',tints);geo.setIndex(indices);
-  const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false});
-  const strip=mesh(scene,geo,mat,false);strip.frustumCulled=false;
+  const strip=mesh(scene,geo,mat,false);
+  strip.frustumCulled=false;strip.visible=false;
+  strip.name='Contrail';
   return (t,p)=>{
+    strip.visible=!!p;
+    if(!p){samples.length=0;return}
     // A breakpoint change moves the flight corridor in one frame.
     if(samples.length&&Math.abs(samples[0].p.y-p.y)>150)samples.length=0;
     // Store the wrap immediately, even between normal samples, so a
@@ -212,10 +217,12 @@ function contrail(scene,life,width,opacity){
 
 function cirrus(scene){
   const layers=[],c=new Cuts(),rnd=random(779);
+  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,opacity:0,depthWrite:false});
+  mat.forceSinglePass=true;
   // Scalloped paper cut-outs with a second, cooler fold along the foot.
   for(const [x,y,w,h] of [[240,209,262,23],[581,231,156,11],[1523,172,301,26],[1721,216,156,14],[793,141,176,12],[-335,171,272,21],[2250,112,232,13],[2580,148,190,16],[-821,211,347,24]]){
     const cloud=group(scene,at(x,y,-1510));
-    const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,opacity:.47,depthWrite:false});
+    cloud.name='Cirrus';cloud.visible=false;
     let last;
     const peaks=Array.from({length:7},(_,i)=>[(i+1)/8,(.22+.78*rnd())*(1-.17*Math.abs(i-3)),.12+.13*rnd()]);
     for(let i=0;i<=90;i++){
@@ -229,29 +236,70 @@ function cirrus(scene){
     }
     c.finish(cloud,false);layers.push({cloud,x,v:1.15+1.4*rnd()});
   }
-  return t=>{for(const a of layers)a.cloud.position.x=(a.x+1250+t*a.v)%4200-1250};
+  return t=>{
+    if(t<=.55)return;
+    mat.opacity=.47*S(t,.55,4.8);
+    for(const a of layers){
+      a.cloud.visible=true;
+      a.cloud.position.x=(a.x+1250+t*a.v)%4200-1250;
+    }
+  };
 }
 
 export function sky(scene,actions,world){
   const turbines=windFarm(scene),launch=spaceport(scene,actions,world),clouds=cirrus(scene);
+  // Count time spent actually animating the surface. A slow boot, a
+  // hidden tab or a reduced-motion still can't advance the first flyby.
+  let airTime=0;
+  const vapour=new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,
+    depthWrite:false,toneMapped:false});
+  vapour.forceSinglePass=true;
+  const prototypes=[liner(scene,vermilion),liner(scene,0x2b7b86)];
   const fleet=[
-    [.37,24,170,.84,-245,1],[.08,33,138,.54,-614,-1],[.039,33,148,.39,-652,-1],
-    [.59,67,201,.185,-1140,1],[.35,82,128,.13,-1260,-1],[.78,94,177,.115,-1190,1]
-  ].map(([phase,duration,height,size,z,dir],i)=>{
-    const trails=i===0?[-17,17]:[0];
-    const ship=liner(scene,i%2?0x2b7b86:vermilion);
+    [.65,24,170,.84,-245,1],[2.7,33,138,.54,-614,-1],[4.15,33,148,.39,-652,-1],
+    [6.8,67,201,.185,-1140,1],[1.4,82,128,.13,-1260,-1],[11,94,177,.115,-1190,1]
+  ].map(([delay,duration,height,size,z,dir],i)=>{
+    const trails=i===0?[-17,17]:[0],life=i>2?13:6.2;
+    // A wing cut is shared by every aircraft in the same livery.
+    const ship=i<2?prototypes[i]:prototypes[i%2].clone();
+    if(i>=2)scene.add(ship);
     ship.name='Airliner '+(i+1);
+    ship.visible=false;
     ship.rotation.order='YXZ';
-    return {ship,phase,duration,height,size,z,dir,dodge:0,
-      jets:trails.map(offset=>({offset,draw:contrail(scene,i>2?13:6.2,i>2?.76:1.15,i>2?.69:.84)}))};
+    return {ship,delay,duration,height,size,z,dir,life,phase:null,dodge:0,
+      jets:trails.map(offset=>({offset,draw:contrail(scene,vapour,life,i>2?.76:1.15,i>2?.69:.84)}))};
   });
+  // The phone's perspective lens sees farther across the distant lanes.
+  // Start the whole craft beyond its own edge, including the wing tips.
+  function boundary(v,side){
+    const width=world.skyWidth??(world.portrait?portraitWidth:W);
+    const x=(W+side*width)/2;
+    const edge=world.portrait?atDepth({x,y:0},v.z-56).x:x;
+    return edge+side*(78*v.size+4);
+  }
   return (t,p,dt)=>{
-    turbines(t,p,dt);launch(t);clouds(t);
+    airTime+=dt;
+    turbines(t,p,dt);launch(t);clouds(airTime);
     for(const [i,v] of fleet.entries()){
-      // Keep the original speed and launch timing. Turn around beyond even the widest frame.
+      if(airTime<v.delay)continue;
+      if(v.phase===null){
+        v.phase=.5+(boundary(v,-v.dir)-835)*v.dir/2240;
+      }
       v.phase+=dt/v.duration;
       if(v.phase>=1.43)v.phase-=1.86;
       const f=v.phase,x=835+v.dir*(f-.5)*2240;
+      // Once the last wisp has cleared the view, skip the engine samples
+      // and GPU uploads until the next pass.
+      // A wide camera can see the end of a trail after its aircraft
+      // has wrapped, so count that remaining distance across the seam.
+      const before=(x-boundary(v,-v.dir))*v.dir<0;
+      const beyond=(x-boundary(v,v.dir))*v.dir+(before?1.86*2240:0);
+      if(beyond>2240*v.life/v.duration){
+        if(v.ship.visible)for(const jet of v.jets)jet.draw(airTime,null);
+        v.ship.visible=false;
+        continue;
+      }
+      v.ship.visible=true;
       const z=v.z+56*Math.sin(tau*f);
       const r=v.height-(world.portrait&&i<3?185:0)+(i?8:14)*Math.cos(f*tau+.7)-24*(1-S(Math.abs(x-1326),38,196));
       // Predict the crossing. Keep forward speed throughout the bank
@@ -268,7 +316,7 @@ export function sky(scene,actions,world){
       v.ship.rotation.set(.27*Math.sin(tau*f)+deflect*.91*v.bank,i===0||v.dir===1?-.15:Math.PI+.2,
         .088*Math.sin(tau*f+.7)-deflect*.39*Math.sin(ahead*.016)*v.bank);
       v.ship.scale.setScalar(v.size*(.89+.18*Math.sin(f*Math.PI)));
-      for(const jet of v.jets)jet.draw(t,v.ship.localToWorld(V(-50,2,jet.offset)));
+      for(const jet of v.jets)jet.draw(airTime,v.ship.localToWorld(V(-50,2,jet.offset)));
     }
   };
 }
