@@ -124,7 +124,11 @@ function shelf(g,id){
   for(let i=0;i<34;i++){
     const x=235+158*rnd(),z=(stream||glasshouse||press?-34:94)-537*rnd();
     const h=142+rnd()*321;
-    boulder(c,V(x,-284,z),34+rnd()*65,h,51+38*rnd(),rock,rnd);
+    const w=34+rnd()*65;
+    // Cut a recess beside the orrery. Allow for the full width of each
+    // irregular rock, including the widest point of its lower rim.
+    const wallX=stacks&&z>-165?Math.max(x,267+1.06*w):x;
+    boulder(c,V(wallX,-284,z),w,h,51+38*rnd(),rock,rnd);
     if(i%2)boulder(c,V(x,384,z-89),30+rnd()*81,-60-230*rnd(),59,rock,rnd);
   }
   for(let j=0;j<14;j++){
@@ -247,10 +251,6 @@ function shelf(g,id){
       tube(c,p,V(p.x+25,-250,-151),9,brass);
     }
     pane(c,10,-139,190,548,16,14,0xf3c885);
-    for(let j=0;j<3;j++){
-      const x=235-j*32;
-      c.box(V(x,-109,25),30,21,156,0xa0633e);
-    }
   }else{
     // A cantilevered inspection lab with bevelled, laminated edges.
     for(let j=0;j<3;j++){
@@ -269,7 +269,8 @@ function shelf(g,id){
     for(const s of [-1,1])pane(c,s*135,-159,158,85,22,93);
     c.box(V(0,-143,202),351,5,3,blue,lamp);
   }
-  c.finish(g);
+  const ledge=c.finish(g);
+  if(stacks)for(const mesh of ledge)mesh.name='Library ledge';
 }
 
 function architecture(g,id){

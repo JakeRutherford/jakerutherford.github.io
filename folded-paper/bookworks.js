@@ -249,11 +249,13 @@ function library(g,{halo,tube}){
   for(let j=0;j<16;j++)for(const s of [-1,1])
     c.box(V(-123+j*15,-117,-19+s*88),5,2,12,ivory);
   // An astronomical model on a pedestal with independent tilted rings.
-  const base=V(176,-120,-18);
+  const base=V(181,-120,12);
   c.disc(base.clone().add(V(0,7,0)),43,14,wood,undefined,35,12);
   c.disc(base.clone().add(V(0,40,0)),20,60,brass,foil,9,12);
   c.disc(base.clone().add(V(0,72,0)),35,8,ink,undefined,40,16);
+  c.disc(base.clone().add(V(0,100,0)),4,50,brass,foil,4,10);
   const orbit=group(g,base.clone().add(V(0,135,0)));
+  orbit.name='Orrery';
   const metal=new Cuts();
   metal.ball(V(),23,23,23,0xef952e,undefined,12);
   metal.ring(V(),21,3,lit,lamp);

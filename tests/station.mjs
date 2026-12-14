@@ -41,6 +41,36 @@ test('Underground levels retain depth, bridge direction and a central opening ac
   }
 });
 
+test('The outermost planet clears the library rock face at every rotation',()=>{
+  const scene=new T.Scene();
+  station(scene);
+  const room=scene.getObjectByName('Library'),orbit=room.getObjectByName('Orrery');
+  const ledge=room.getObjectsByProperty('name','Library ledge');
+  assert.ok(ledge.length>0);
+  // The maximum vertex distance from the spindle bounds the whole sweep,
+  // even when the rings turn on several axes between animation frames.
+  const point=new T.Vector3(),face=new T.Triangle();
+  let radius=0;
+  orbit.updateMatrixWorld(true);
+  orbit.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const positions=mesh.geometry.attributes.position;
+    for(let i=0;i<positions.count;i++){
+      point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
+      radius=Math.max(radius,point.distanceTo(orbit.position));
+    }
+  });
+  assert.ok(radius>0);
+  for(const mesh of ledge){
+    const positions=mesh.geometry.attributes.position;
+    for(let i=0;i<positions.count;i+=3){
+      face.setFromAttributeAndIndices(positions,i,i+1,i+2);
+      face.closestPointToPoint(orbit.position,point);
+      assert.ok(point.distanceTo(orbit.position)>radius+12,'Leave daylight around the orbit');
+    }
+  }
+});
+
 test('Each chamber responds to activation independently of its normal motion',()=>{
   const plan=floors(1600);
   const state={...plan,t:1.2,dt:1/30,centre:2450,span:5400};
