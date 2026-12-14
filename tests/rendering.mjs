@@ -9,6 +9,36 @@ import {packPaper} from '../folded-paper/buffers.js';
 
 const close=(a,b,epsilon=1e-5)=>assert.ok(Math.abs(a-b)<epsilon,`${a} differs from ${b}`);
 
+test('Sunlight follows every moving pose, including consecutive idle and pointer frames',()=>{
+  let frames=0;
+  const renderer={
+    getDrawingBufferSize:size=>size.set(1280,800),
+    setRenderTarget(){},
+    render(scene){
+      const sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+      if(!sun)return; // The final colour pass has no scene lights.
+      const shadow=sun.shadow;
+      assert.ok(shadow.autoUpdate||shadow.needsUpdate,'Stale shadow on surface frame '+frames);
+      // Mirror the renderer consuming a refresh and retaining the texture.
+      shadow.map??={dispose(){}};
+      shadow.needsUpdate=false;
+      frames++;
+    }
+  };
+  const art=makePaper(renderer,new T.Texture(),false);
+  art.resize({w:1280,h:800,field:1950,mobile:false});
+  art.activate(art.targets().findIndex(o=>o.name==='Seed glider'));
+  for(const hz of [30,60,120]){
+    art.point(hz===30?null:{x:.1,y:-.6});
+    for(let i=0;i<5;i++){
+      art.update(1/hz,false);
+      art.draw();
+    }
+  }
+  assert.equal(frames,15);
+  art.release();
+});
+
 test('A wide camera keeps the foreground, summit and the cave on the same scale',()=>{
   const world=makePaper({},new T.Texture(),false);
   for(const [w,h] of [[1024,600],[1280,720],[1440,900],[1920,1080],[2560,1080],[3440,1080],[3840,1080]]){

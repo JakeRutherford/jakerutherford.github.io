@@ -1,4 +1,4 @@
-import {T,V,mesh,W} from "./craft.js";
+import {T,mesh} from "./craft.js";
 
 export function light(scene,renderer,mobile){
   scene.background=new T.Color(0xc4e4fa);
@@ -93,15 +93,9 @@ export function light(scene,renderer,mobile){
         gl_FragColor.rgb+=grain*(d==1.?.009:.017);
       }`
   }),false);
-  let shadowTime=-1;
-  key.shadow.autoUpdate=false;
-  function render(start,height,camera,time,active){
-    // Update the sun at a lower cadence than pointer-driven movement.
-    // The paper itself and its contact shadows still move on every frame.
-    if(active||time===shadowTime||time-shadowTime>=.058||!key.shadow.map){
-      key.shadow.needsUpdate=true;
-      shadowTime=time;
-    }
+  // Let Three refresh the sunlight with each surface draw. Moving folds
+  // cast shadows on themselves, so reusing an earlier pose makes them flash.
+  function render(start,height,camera){
     uniforms.lens.value.set(camera.isPerspectiveCamera?camera.near:0,camera.far,camera.position.z);
     renderer.getDrawingBufferSize(size);
     if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
