@@ -28,7 +28,7 @@ export function paperPortfolio(surface){
   let draw;
   function awake(){playUntil=state.t+30;request()}
   const state={t:0,dt:0,centre:0,span:0};
-  let unit=1,previous='',frame=0,last=0,near=false,playUntil=0,lost=false;
+  let unit=1,previous='',frame=0,last=0,playUntil=0,lost=false;
   const still=matchMedia('(prefers-reduced-motion: reduce)');
   const phone=matchMedia('(max-width:760px)');
   const resize=new ResizeObserver(layout);
@@ -88,6 +88,10 @@ export function paperPortfolio(surface){
   function render(now){
     frame=0;
     if(lost||!state.docks)return;
+    // Read visibility and the scroll offset from the same layout. A
+    // queued observer entry can still refer to the previous orientation.
+    const bounds=pit.getBoundingClientRect();
+    const near=bounds.top<=window.innerHeight+180&&bounds.bottom>=-180;
     if(near&&!draw){
       try{draw=illumination(canvas,scene)}
       catch(error){
@@ -100,7 +104,7 @@ export function paperPortfolio(surface){
     }
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
-    const off=-pit.getBoundingClientRect().top/unit;
+    const off=-bounds.top/unit;
     const span=h/unit;
     // The projection is shifted vertically, leaving the contact plane
     // at z=0 aligned with the typeset page even through a resize.
@@ -119,10 +123,6 @@ export function paperPortfolio(surface){
     }
     if(moving)request();
   }
-  const watch=new IntersectionObserver(([entry])=>{
-    near=entry.isIntersecting;request();
-  },{rootMargin:'180px 0px'});
-  watch.observe(pit);
   window.addEventListener('scroll',request,{passive:true});
   window.addEventListener('resize',layout,{passive:true});
   document.addEventListener('visibilitychange',request);
