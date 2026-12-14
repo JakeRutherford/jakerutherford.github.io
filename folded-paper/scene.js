@@ -86,12 +86,12 @@ export async function makePaper(renderer,schedule){
       if(!dt)return;
       age+=dt;
       // Keep the skiff and gardeners in sync with the underground clock.
-      updates[2](age,null,dt);post(age,null,dt,true);
+      updates[2](age,null,dt,true);post(age,null,dt,true);
       updates.at(-2)(age,null,dt);updates.at(-1)(age,null,dt);
     }
   };
   return {scene,get camera(){return world.portrait?portrait:camera},surface,
-    get playingAction(){return world.dragging||age<playUntil},
+    get playingAction(){return world.dragging||world.saddle.active||age<playUntil},
     attach(panel){
       panel.append(controls);
       scroll=()=>{

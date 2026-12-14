@@ -186,6 +186,7 @@ function flight(j,high){
 
 export function seedPost(scene,{bank,village},actions,world){
   const irrigate=terrace(scene,bank),lift=cradle(scene),field=hillside(scene,village);
+  world.meadow=field;
   const bays=[port(scene,985,1093),port(scene,1121,1074)];
   // The nursery has a standing supply of marigolds. Robot deliveries
   // add alpine varieties and let the next automatic flight leave sooner.
@@ -203,7 +204,7 @@ export function seedPost(scene,{bank,village},actions,world){
   cargo.position.set(0,-16,0);
   root.add(cargo);
 
-  let departed=-20,route,sowing,banked=-10,requested=false;
+  let departed=-20,route,banked=-10,requested=false;
   let loading,feed=0,untilAuto=4.5;
   // A single flight at a time. Tapping in the air rolls the wings
   // without queuing another launch behind the visitor's back.
@@ -225,28 +226,25 @@ export function seedPost(scene,{bank,village},actions,world){
     route=flight(post.departures++,field.altitude);
     departed=t;
     cargo.visible=true;
-    sowing=field.send(t,route,flightTime,supplied);
+    field.send(t,route,flightTime,supplied);
     requested=false;
     // Each launch, including a tap, buys a full quiet spell. Visit less
-    // often as the meadow fills. After that, only fly actual deliveries.
-    untilAuto=field.coverage===1?40:15+7*field.coverage+2*sin(post.departures*2.4);
+    // often as the meadow fills. Wait for a vacancy before taking off.
+    untilAuto=15+7*field.coverage+2*sin(post.departures*2.4);
   }
 
   function fly(t){
     const f=(t-departed)/flightTime;
     const v=route.getTangentAt(f);
     const roll=sin(PI*S(t-banked,0,.87));
-    const previous=root.position.x;
     root.visible=true;
     root.position.copy(route.getPointAt(f));
-    if(!sowing)field.breeze(t,previous,root.position.x);
     root.rotation.set(Math.asin(v.y),Math.atan2(-v.x,-v.z),
       -.82*sin(f*PI*3.5)*S(f,0,.16)+roll*1.12,'YXZ');
     const size=1-.62*S(f,.02,.64);
     root.scale.setScalar(size);
     fold(.08*(1-S(f,0,.13))+.22*roll);
-    // Once the meadow is full the plane keeps its load for the next valley.
-    cargo.scale.setScalar(.62*(sowing?S(root.position.x,390,756):1));
+    cargo.scale.setScalar(.62*S(root.position.x,390,756));
     const {x,z}=root.position;
     Object.assign(target,{hidden:f<.047||f>.82,x,y:row(root.position),z,w:115*size,h:84*size});
   }
@@ -262,8 +260,8 @@ export function seedPost(scene,{bank,village},actions,world){
     const supplied=feed===1;
     const automatic=!still&&world.automaticFlights!==false;
     if(automatic)untilAuto-=dt;
-    const due=supplied?untilAuto<=0:field.coverage<1&&untilAuto<=-2;
-    if(!still&&reload>=.75&&(requested||automatic&&due))depart(t,supplied);
+    const due=untilAuto<=(supplied?0:-2);
+    if(!still&&reload>=.75&&field.coverage<1&&(requested||automatic&&due))depart(t,supplied);
 
     if(route){
       lift(S(t-departed,.1,.39));
@@ -279,7 +277,8 @@ export function seedPost(scene,{bank,village},actions,world){
       root.scale.setScalar(1);
       root.rotation.set(pitch*rise,yaw,0,'YXZ');
       const hover=p?1-S(Math.hypot(p.x-launch.x,p.y-launch.y),22,112):0;
-      fold(1-S(reload,.45,1.1)*(.92-.18*hover*(.5+.5*sin(4*t))));
+      const ready=requested?.17+.1*sin(6*t):.18*hover*(.5+.5*sin(4*t));
+      fold(1-S(reload,.45,1.1)*(.92-ready));
     }
     for(const b of bays){
       b.load.visible=b.ready;

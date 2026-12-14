@@ -453,7 +453,7 @@ export function crew(scene,land,world,actions){
     for(const limb of [...b.arms,...b.legs])limb.rotation.set(0,0,0);
   }
   function ride(b,t){
-    const {point,landing,off,size,visible,tilt,wait}=world.saddle.pose(b);
+    const {point,landing,off,size,visible,tilt,yaw,wait}=world.saddle.pose(b);
     const {root,arms,legs}=b;
     const f=landing;
     root.visible=visible;root.scale.setScalar(size);
@@ -461,7 +461,7 @@ export function crew(scene,land,world,actions){
     hold.y+=wait>0?60*S(t-b.begin,0,.42):60*(1-f);
     root.position.lerpVectors(hold,point,f).lerp(b.end,off);
     root.position.y+=50*Math.sin(Math.PI*f)+88*Math.sin(Math.PI*off);
-    root.rotation.set(0,-1.34,0);
+    root.rotation.set(0,yaw-1.34,0);
     const seated=f*(1-off);
     b.body.position.y=22;
     b.body.rotation.x=seated*(.21+tilt+.05*Math.sin(t*11));

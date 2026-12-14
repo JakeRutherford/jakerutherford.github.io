@@ -311,8 +311,8 @@ test('Phone gardeners stay in the frame while tending both plots and sending see
   assert.ok(world.post.departures>=3);
 });
 
-test('A phone drop can reach the sloping grass, lake and new ibex perch',()=>{
-  const {net,advance}=valley(true,true);
+test('A phone drop reaches the grass, lake and ibex for a ride through the flowers',()=>{
+  const {net,advance,scene,world}=valley(true,true);
   const a=net.actors[2];
   function drop(x,y,z){
     const screen=project(x,y,z);
@@ -335,6 +335,18 @@ test('A phone drop can reach the sloping grass, lake and new ibex perch',()=>{
   drop(1310,617,816);
   advance(.7);
   assert.equal(a.slot.mode,'ride');
-  advance(14);
+  const flowers=scene.getObjectByName('Alpine wildflowers');
+  assert.ok(flowers.count>0);
+  let grazed=false;
+  advance(24,()=>{
+    if(a.slot.mode!=='ride')return;
+    const seat=world.saddle.pose(a.slot);
+    if(seat.visible&&seat.point.z<200&&flowers.count===0){
+      grazed=true;
+      assert.ok(a.rig.root.position.distanceTo(seat.point)<.01);
+    }
+  });
+  assert.ok(grazed);
   assert.equal(a.slot.mode,'walk');
+  assert.ok(!world.saddle.active);
 });

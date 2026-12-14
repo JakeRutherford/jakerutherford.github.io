@@ -1,4 +1,5 @@
 import {T,V,Cuts,ivory,lamp,tau,S} from './craft.js';
+import {grazingRun} from './grazing.js';
 
 const {sin,cos,PI}=Math;
 // Each pair is an x and a contour on the village terrain. Leave the
@@ -60,7 +61,7 @@ function cutFlowers(scene,size){
 
 export function hillside(scene,village){
   const plots=clearings.map(points=>points.map(([x,t])=>({
-    foot:village(x,t),size:.78+.22*cos(x*3.7)**2,release:Infinity
+    foot:village(x,t),size:.78+.22*cos(x*3.7)**2,release:Infinity,sprout:Infinity,bite:Infinity
   })));
   // First visit the whole hillside in small clusters. A second sweep
   // fills the gaps between them, without reusing a single planting site.
@@ -69,19 +70,42 @@ export function hillside(scene,village){
   const {stems,petals,seeds}=cutFlowers(scene,all.length);
   const pose=new T.Object3D(),tint=new T.Color();
   const mixes=[[0xff6b34,0xffad21,0xfff4cb,0xff9534],[0xe66c81,0xfff1cd,0xb197f9,0xffba42]];
-  let next=0;
+  let patch=patches[0],occupied=0,ripeAt=Infinity,resume=0;
+  // Reserve individual planting sites at takeoff. Prefer a whole cluster
+  // over a lone gap, even when a bite straddles two different seed drops.
+  function vacancies(){
+    patch=[];
+    for(const group of patches){
+      const free=group.filter(d=>d.release===Infinity);
+      if(free.length>patch.length)patch=free;
+    }
+  }
 
   return {
-    get coverage(){return next/patches.length},
+    get coverage(){return occupied/all.length},
+    get ripeAt(){return ripeAt},
+    graze(t){
+      // A charge right after page load can just beat the first seed to
+      // the hill. Let that drop open while the ibex is behind the firs.
+      const first=Math.min(...all.map(d=>d.sprout));
+      if(first>t+1.5)return null;
+      const wait=Math.max(0,first+1.8-t);
+      const living=all.filter(d=>d.sprout<=t+wait);
+      const trip=grazingRun(village,living,t,wait);
+      // Seeds still in the air, and any sown during the run, wait in
+      // the soil until the last bite. A replanted site can't be eaten twice.
+      resume=trip.lastBite+1;
+      for(const d of all)if(d.sprout>t+wait)d.sprout=Math.max(d.sprout,resume);
+      ripeAt=Infinity;
+      return trip;
+    },
     get altitude(){
-      const patch=patches[next];
-      if(!patch)return 0;
+      if(!patch.length)return 0;
       const depth=patch.reduce((sum,d)=>sum+d.foot.z,0)/patch.length;
       return 1-S(depth,-147,87);
     },
     send(t,route,duration,delivered){
-      if(next===patches.length)return false;
-      const patch=patches[next++];
+      if(!patch.length)return false;
       const palette=delivered?mixes[1]:mixes[0];
       for(const [i,d] of patch.entries()){
         let lo=.39,hi=.93;
@@ -92,18 +116,18 @@ export function hillside(scene,village){
         d.origin=route.getPointAt(hi);
         d.origin.y-=8;
         d.release=t+hi*duration;
+        d.sprout=Math.max(d.release+1,resume+.12*i);
         // Stagger the opening of the petals within each cluster.
         d.unfurl=2.7+.48*i+.26*sin(d.foot.x);
-        d.colour=palette[(i+next)%palette.length];
+        d.colour=palette[(i+occupied+1)%palette.length];
       }
+      occupied+=patch.length;
+      vacancies();
+      if(!patch.length)ripeAt=Math.max(...all.map(d=>d.sprout+d.unfurl+.2))+2;
       return true;
     },
-    // Time the gust at each flower as the wing passes overhead.
-    breeze(t,from,to){
-      for(const d of all)if(d.foot.x<=from&&d.foot.x>to)d.bent=t;
-    },
     update(t){
-      let flying=0,growing=0;
+      let flying=0,growing=0,cleared=false;
       for(const d of all){
         const age=t-d.release;
         if(age<0)continue;
@@ -118,10 +142,18 @@ export function hillside(scene,village){
           seeds.setMatrixAt(flying++,pose.matrix);
           continue;
         }
-        const growth=S(age,1,d.unfurl);
-        const wave=t-(d.bent??-20);
-        const sway=.06*sin(1.9*t+.042*foot.x)+.46*sin(wave*6)*S(wave,0,.24)*(1-S(wave,.32,1.42));
-        const height=growth*size;
+        if(t>=d.bite){
+          d.release=d.sprout=d.bite=Infinity;
+          d.mouth=null;
+          occupied--;
+          cleared=true;
+          continue;
+        }
+        if(t<d.sprout)continue;
+        const growth=t-d.sprout+1;
+        const pull=d.mouth?S(t,d.bite-.23,d.bite):0;
+        const sway=.06*sin(1.9*t+.042*foot.x);
+        const height=S(growth,1,d.unfurl)*size*(1-pull);
         pose.position.copy(foot);
         pose.rotation.set(0,0,sway);
         pose.scale.setScalar(height);
@@ -130,11 +162,14 @@ export function hillside(scene,village){
         pose.position.x-=13*height*sin(sway);
         pose.position.y+=13*height*cos(sway);
         pose.rotation.set(-.28,.13*cos(foot.x),sway+foot.x);
-        pose.scale.setScalar(size*S(age,d.unfurl-.85,d.unfurl+1.2));
+        // Pluck the head from the stem and tuck it into the moving muzzle.
+        if(pull)pose.position.lerp(d.mouth,pull);
+        pose.scale.setScalar(size*S(growth,d.unfurl-.85,d.unfurl+1.2)*(1-pull*pull));
         pose.updateMatrix();
         petals.setMatrixAt(growing,pose.matrix);
         petals.setColorAt(growing++,tint.set(d.colour));
       }
+      if(cleared){ripeAt=Infinity;vacancies()}
       stems.count=petals.count=growing;
       seeds.count=flying;
       if(growing)petals.instanceColor.needsUpdate=true;

@@ -113,6 +113,7 @@ function hatch(body){
 
 export function ibex(scene,actions,land,world){
   const root=figure(scene,1510,730,816),c=new Cuts(),{p,form}=profile(1510,730);
+  root.name="Origami ibex";
   const neck=group(root,p(1480,621)),local=profile(1480,621);
   const face=head(neck);
   face.name="Ibex head";
@@ -214,14 +215,16 @@ export function ibex(scene,actions,land,world){
     path(620,1.93),path(544,1.69),path(470,1.14),at(382,767,490),at(289,733,372)];
   const route=new T.CatmullRomCurve3(course);
   let start=-10,interest=0,last=-10,clicks=0,flee=-30,pending=Infinity;
-  let glance=0,tilt=0,greeting=-10,alert=false;
+  let glance=0,tilt=0,greeting=-10,alert=false,hurry=Infinity,tempted=-10;
   // The seat is on the hinged hatch. Finish closing it before a visitor
   // settles into the saddle. Both figures use the same moving reference.
-  let passenger=null,clock=0,seatAt=0;
+  let passenger=null,clock=0,seatAt=0,homeAt=-10,trip=null,visited=true;
+  const busy=()=>passenger||clock<homeAt||Number.isFinite(pending);
   const seat=p(1528,631,2);
   world.saddle={
+    get active(){return !!busy()},
     mount(bot,hit){
-      if(passenger||clock-flee<11.35||Number.isFinite(pending)||
+      if(busy()||
         ((hit.x-1518+inset())/114)**2+((hit.y-617)/130)**2>1)return false;
       passenger=bot;clicks=0;seatAt=Math.max(clock+.48,start+3.24);
       pending=seatAt+.62;
@@ -230,46 +233,69 @@ export function ibex(scene,actions,land,world){
     release(bot){if(passenger===bot)passenger=null},
     pose(bot){
       if(passenger!==bot)return null;
-      const time=clock-flee;
       return {point:root.localToWorld(seat.clone()),size:root.scale.x,visible:root.visible,
-        tilt:root.rotation.z,landing:S(clock,seatAt-.48,seatAt),
-        wait:Math.max(0,seatAt-.48-clock),off:Number.isFinite(pending)?0:S(time,11.35,12.17)};
+        tilt:root.rotation.z,yaw:root.rotation.y,landing:S(clock,seatAt-.48,seatAt),
+        wait:Math.max(0,seatAt-.48-clock),off:Number.isFinite(pending)?0:S(clock,homeAt,homeAt+.82)};
     }
   };
-  const action={name:'Origami ibex',duration:3.5,z:816,get x(){return 1503-inset()},y:630,w:215,h:246,run(t){
-    if(passenger||t-flee<11.35||Number.isFinite(pending))return;
+  function charge(t,full=false){
+    // On the second tap the kid shuts the lid in a hurry. The seat still
+    // has to clear before the first bound, just as it does for a rider.
+    hurry=t;
+    if(full)tempted=t;
+    pending=t+Math.max(full?1.12:.62,(start+3.19-t)/2);
+    clicks=0;
+  }
+  const action={name:'Origami ibex',moving:true,duration:3.5,z:816,get x(){return 1503-inset()},y:630,w:215,h:246,run(t){
+    if(busy())return;
     clicks=t-last<3.95?clicks+1:1;last=t;
-    if(clicks>=4){
-      pending=Math.max(t+.32,start+3.19);action.duration=15;
-      clicks=0;
-    }else if(t-start>3.23){start=t;action.duration=3.5}
+    if(clicks===2)charge(t);
+    else {start=t;hurry=Infinity}
   }};
   actions.push(action);
-  return (t,pointer,dt)=>{
+  return (t,pointer,dt,still)=>{
     clock=t;
-    if(t>=pending){flee=t;pending=Infinity}
-    const a=t-start,time=t-flee;
-    const running=time<6.5,returning=time>=8&&time<11.35;
-    const moving=running||returning;
-    root.visible=moving||time>=11.35;
-    const annoyed=Number.isFinite(pending)?1:clicks*(1-S(t-last,.23,.82))*.18;
-    const step=running?time*12/6.5:(time-8)*2;
+    if(!busy()&&!still&&world.automaticFlights!==false&&t>=world.meadow?.ripeAt)charge(t,true);
+    if(t>=pending){
+      flee=t;pending=Infinity;homeAt=t+11.35;
+      visited=false;trip=null;
+    }
+    const a=t-start+Math.max(0,t-hurry),time=t-flee;
+    // The same run through the trees leads to both terraces. Extend the
+    // ride and the trip home by exactly the time spent on the far bank.
+    if(!visited&&time>=6.5){
+      visited=true;
+      trip=world.meadow?.graze(flee+6.5);
+      if(trip)homeAt+=trip.duration;
+    }
+    const grazing=trip&&time<6.5+trip.duration?trip.sample(time-6.5):null;
+    const running=time<6.5||!!grazing,returning=t>=homeAt-3.35&&t<homeAt;
+    const moving=t<homeAt;
+    action.hidden=moving;
+    root.visible=running||returning||!moving;
+    const sniff=Math.sin(Math.PI*S(t-tempted,0,1.1))**2;
+    const annoyed=Number.isFinite(pending)?1-sniff:clicks*(1-S(t-last,.23,.82))*.18;
+    const step=grazing?grazing.step:running?time*12/6.5:(t-homeAt+3.35)*2;
     const u=step-Math.floor(step),beat=Math.sin(Math.PI*u);
-    const run=running?S(time,0,.18):returning?1-S(time,10.95,11.35):0;
-    const size=running?L(1,.225,S(time,-.5,6.46)):1;
-    if(running){
+    const run=grazing?grazing.run:running?S(time,0,.18):returning?1-S(t,homeAt-.4,homeAt):0;
+    const size=grazing?grazing.size:running?L(1,.225,S(time,-.5,6.46)):1;
+    const dip=grazing?.dip??0;
+    if(grazing){
+      root.position.copy(grazing.point);
+    }else if(running){
       root.position.copy(route.getPoint(time/6.5));
       root.position.y+=beat*size*(step<1?128:step<4?66:46);
     }else if(returning){
-      const f=S(time,8,11.35);
+      const f=S(t,homeAt-3.35,homeAt);
       root.position.copy(at(L(1785,1510,f),L(783,730,f)-beat*5*run,816));
     }else root.position.copy(home);
     if(world.portrait){
-      root.position.x-=inset()*(running?1-S(step,0,1.7):1);
+      if(!grazing)root.position.x-=inset()*(running?1-S(step,0,1.7):1);
       if(pointer)pointer={...pointer,x:pointer.x+inset()};
     }
     root.scale.setScalar(size);
-    root.rotation.z=run*(running?.09*Math.cos(u*Math.PI*2):.023*Math.sin(step*Math.PI));
+    root.rotation.y=grazing?.yaw??0;
+    root.rotation.z=.16*dip+run*(running?.09*Math.cos(u*Math.PI*2):.023*Math.sin(step*Math.PI));
     // Lift a forefoot slowly, paw forwards and plant it sharply.
     // The far foot answers on alternate beats, leaving three planted.
     const distance=pointer&&!moving?Math.hypot(pointer.x-1490,pointer.y-628):Infinity;
@@ -288,16 +314,16 @@ export function ibex(scene,actions,land,world){
     for(const {hinge,far,back} of legs){
       const gait=running?Math.sin(Math.PI*2*(u+.14*far+(back?.48:0))):
         Math.sin(step*Math.PI+(back===far?0:Math.PI));
-      const lift=back?0:far?shift:stamp;
+      const lift=back?0:far?shift:stamp+paw(t-tempted-.2);
       hinge.rotation.z=run*(running?.57:.24)*gait-.155*lift;
-      hinge.scale.y=1-run*(running?.14:.06)*Math.max(0,gait)-.18*lift;
+      hinge.scale.y=1+dip*(back?.089:-.071)-run*(running?.14:.06)*Math.max(0,gait)-.18*lift;
     }
     world.ibex=root.visible?{x:root.position.x,y:row(root.position),r:73*size}:null;
     const look=S(a,0,.6)*(1-S(a,2.95,3.4));
     neck.rotation.z=.011*Math.sin(t*1.67)+.082*look+annoyed*.17+run*.13;
     face.rotation.y=.25*look+.018*Math.sin(t*.78)+annoyed*.26*Math.sin(18*t);
     face.rotation.z=.027*Math.sin(t*1.5)+.11*look+run*.079*Math.sin(2*Math.PI*u);
-    const quiet=(passenger?0:1-run)*(1-look)*(1-annoyed),cycle=t%16.8;
+    const quiet=(passenger||moving?0:1-run)*(1-look)*(1-annoyed),cycle=t%16.8;
     const gesture=(start,length)=>Math.sin(Math.PI*S(cycle,start,start+length))**2*quiet;
     const nod=gesture(2.7,2.4),listen=gesture(9.2,3.1);
     tail.rotation.z=.16+gesture(.62,1.58)*(.56+.28*Math.sin(14*t))+gesture(12,1.7)*.65;
@@ -309,6 +335,15 @@ export function ibex(scene,actions,land,world){
     face.rotation.y+=.51*listen*(1-interest)+attention*(.53+.24*glance);
     face.rotation.z+=.14*tilt*attention;
     tail.rotation.z+=idle*.51*paw(t-greeting)*(.8+.2*Math.sin(18*t));
+    neck.rotation.z-=.21*sniff;
+    face.rotation.z+=sniff*(.16+.08*Math.sin(19*t));
+    if(grazing){
+      const nibble=Math.sin(grazing.chew*38)*dip;
+      neck.rotation.z+=1.52*dip+.057*nibble;
+      face.rotation.z-=.87*dip+.14*nibble;
+      tail.rotation.z+=dip*.58+.21*nibble;
+      face.localToWorld(trip.mouth.set(-32,-20,0));
+    }
     play(a);
   };
 }
