@@ -1,5 +1,6 @@
 import {V,T,Cuts,S,group,colour,at,row,L,ivory,gold,foil,lamp,brass,ink} from './craft.js';
 import {figure,profile} from './folds.js';
+import {viewEdge} from './portrait.js';
 const snow=0xfff9ee,ochre=0xd48829,cream=0xf3ddbf,umber=0xad793f;
 const bone=[snow,0xfff2dc,0xe7caa9,0xbf9968];
 const rivet=(c,p,r)=>{
@@ -207,6 +208,13 @@ export function ibex(scene,actions,land,world){
   const play=hatch(root);
   const home=root.position.clone();
   const inset=()=>world.portrait?208:0;
+  // At the edge of the shelf the grass takes over from the rock. Sample
+  // the same folded bank the trees stand on, at the depth of the hooves.
+  const pace=112,brake=.68,clearance=205,contour=1+(home.z-786)/(930-786);
+  function footing(x){
+    const shelf=730+.19*(x-home.x);
+    return L(shelf,row(land.bank(x,contour))-5,S(x,1640,1760));
+  }
   const path=(x,k)=>land.bank(x,k).add(V(0,8,0));
   // Hoof beats are timed between actual landing sites on the bank. The
   // outcrop has one high drop and a broad switchback onto the footpath.
@@ -257,37 +265,48 @@ export function ibex(scene,actions,land,world){
     clock=t;
     if(!busy()&&!still&&world.automaticFlights!==false&&t>=world.meadow?.ripeAt)charge(t,true);
     if(t>=pending){
-      flee=t;pending=Infinity;homeAt=t+11.35;
+      flee=t;pending=Infinity;homeAt=Infinity;
       visited=false;trip=null;
     }
     const a=t-start+Math.max(0,t-hurry),time=t-flee;
-    // The same run through the trees leads to both terraces. Extend the
-    // ride and the trip home by exactly the time spent on the far bank.
+    // Pick the entry point as we leave the trees, after any grazing.
+    // Include the forward lean of the horns and the rider. Once walking,
+    // keep the same world position even if the window changes width.
     if(!visited&&time>=6.5){
       visited=true;
       trip=world.meadow?.graze(flee+6.5);
-      if(trip)homeAt+=trip.duration;
+    }
+    const walkAt=flee+8+(trip?.duration??0);
+    if(homeAt===Infinity&&t>=walkAt){
+      const distance=viewEdge(world,1,home.z-120)+clearance+inset()-home.x;
+      homeAt=walkAt+distance/pace+brake/2;
     }
     const grazing=trip&&time<6.5+trip.duration?trip.sample(time-6.5):null;
-    const running=time<6.5||!!grazing,returning=t>=homeAt-3.35&&t<homeAt;
+    const running=time<6.5||!!grazing,returning=t>=walkAt&&t<homeAt;
     const moving=t<homeAt;
     action.hidden=moving;
     root.visible=running||returning||!moving;
     const sniff=Math.sin(Math.PI*S(t-tempted,0,1.1))**2;
     const annoyed=Number.isFinite(pending)?1-sniff:clicks*(1-S(t-last,.23,.82))*.18;
-    const step=grazing?grazing.step:running?time*12/6.5:(t-homeAt+3.35)*2;
+    // Count steps by ground covered, slowing only as the hooves settle.
+    const remaining=returning?homeAt-t:0;
+    const walkLeft=pace*(remaining<brake?remaining*remaining/(2*brake):remaining-brake/2);
+    const step=grazing?grazing.step:running?time*12/6.5:-walkLeft/46;
     const u=step-Math.floor(step),beat=Math.sin(Math.PI*u);
-    const run=grazing?grazing.run:running?S(time,0,.18):returning?1-S(t,homeAt-.4,homeAt):0;
+    const run=grazing?grazing.run:running?S(time,0,.18):S(remaining,0,brake);
     const size=grazing?grazing.size:running?L(1,.225,S(time,-.5,6.46)):1;
     const dip=grazing?.dip??0;
+    let pitch=0;
     if(grazing){
       root.position.copy(grazing.point);
     }else if(running){
       root.position.copy(route.getPoint(time/6.5));
       root.position.y+=beat*size*(step<1?128:step<4?66:46);
     }else if(returning){
-      const f=S(t,homeAt-3.35,homeAt);
-      root.position.copy(at(L(1785,1510,f),L(783,730,f)-beat*5*run,816));
+      const x=home.x+walkLeft;
+      const slope=(footing(x+76)-footing(x-28))/104;
+      pitch=Math.atan(.19)-Math.atan(slope);
+      root.position.copy(at(x,footing(x)-beat*4*run,home.z));
     }else root.position.copy(home);
     if(world.portrait){
       if(!grazing)root.position.x-=inset()*(running?1-S(step,0,1.7):1);
@@ -295,7 +314,7 @@ export function ibex(scene,actions,land,world){
     }
     root.scale.setScalar(size);
     root.rotation.y=grazing?.yaw??0;
-    root.rotation.z=.16*dip+run*(running?.09*Math.cos(u*Math.PI*2):.023*Math.sin(step*Math.PI));
+    root.rotation.z=pitch+.16*dip+run*(running?.09*Math.cos(u*Math.PI*2):.023*Math.sin(step*Math.PI));
     // Lift a forefoot slowly, paw forwards and plant it sharply.
     // The far foot answers on alternate beats, leaving three planted.
     const distance=pointer&&!moving?Math.hypot(pointer.x-1490,pointer.y-628):Infinity;

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {T,V,Cuts,at} from '../folded-paper/craft.js';
-import {bottom,caveFrame,fieldWidth,join,rim,W} from '../folded-paper/dimensions.js';
+import {bottom,caveFrame,fieldWidth,join,rim,W,panoramaWidth,portraitWidth} from '../folded-paper/dimensions.js';
+import {project} from '../folded-paper/portrait.js';
+import {swifts} from '../folded-paper/swifts.js';
 import {makePaper} from '../folded-paper/scene.js';
 import {packPaper} from '../folded-paper/buffers.js';
 
@@ -14,6 +16,8 @@ test('A wide camera keeps the foreground, summit and the cave on the same scale'
     const paper=Math.min(w,Math.max(.465*w,(h-sky)*W/885));
     const height=sky+paper*.65,field=fieldWidth(w,paper*.65,false),px=w/field;
     world.resize({w,h:height,field,mobile:false});
+    close(world.surface.world.viewWidth,field);
+    assert.ok(field<=panoramaWidth);
     const {camera}=world;
     camera.updateMatrixWorld();
     const projected=p=>{
@@ -87,10 +91,9 @@ test('Packing preserves creases, bright ink and moving vertices',()=>{
 
 test('The opening sky stays clear until live frames advance, then traffic enters at the camera edges',async()=>{
   const {sky}=await import('../folded-paper/sky.js');
-  const {project}=await import('../folded-paper/portrait.js');
-  for(const skyWidth of [954,1672,2048,3600]){
-    const scene=new T.Scene(),portrait=skyWidth===954;
-    const tick=sky(scene,[],{portrait,skyWidth});
+  for(const viewWidth of [portraitWidth,W,2048,panoramaWidth]){
+    const scene=new T.Scene(),portrait=viewWidth===portraitWidth;
+    const tick=sky(scene,[],{portrait,viewWidth});
     const clouds=scene.getObjectsByProperty('name','Cirrus');
     const trails=scene.getObjectsByProperty('name','Contrail');
     const ships=Array.from({length:6},(_,i)=>scene.getObjectByName('Airliner '+(i+1)));
@@ -107,7 +110,7 @@ test('The opening sky stays clear until live frames advance, then traffic enters
         if(!ship.visible||entered.has(ship))continue;
         const {x,z}=ship.position;
         const projected=portrait?project(x,0,z).x:x;
-        assert.ok(Math.abs(projected-W/2)>skyWidth/2,ship.name+' appeared inside the view');
+        assert.ok(Math.abs(projected-W/2)>viewWidth/2,ship.name+' appeared inside the view');
         entered.add(ship);
       }
     }
@@ -115,4 +118,61 @@ test('The opening sky stays clear until live frames advance, then traffic enters
     assert.ok(clouds.some(o=>o.visible));
     assert.ok(trails.some(o=>o.visible&&o.geometry.drawRange.count>6));
   }
+});
+
+test('Every swift crosses the right edge before disappearing, even on a second hover',()=>{
+  for(const viewWidth of [portraitWidth,W,2050,2700,panoramaWidth]){
+    const scene=new T.Scene(),portrait=viewWidth===portraitWidth;
+    const update=swifts(scene,{portrait,viewWidth});
+    const birds=scene.getObjectsByProperty('name','Swift');
+    const last=new Map(),gone=new Set();
+    for(let i=0;i<180;i++){
+      const t=i*.09;
+      update(t,i===0||i===123?{x:188,y:505}:null);
+      for(const bird of birds){
+        const prev=last.get(bird);
+        if(bird.visible){
+          const {x,z}=bird.position;
+          if(prev)assert.ok(x>prev.x&&x-prev.x<50);
+          last.set(bird,{x,z});
+        }else if(prev){
+          const left=portrait?project(prev.x-15,0,prev.z-15).x:prev.x-15;
+          assert.ok(left>(W+viewWidth)/2,'Swift vanished in frame at '+viewWidth);
+          last.delete(bird);
+          gone.add(bird);
+        }
+      }
+    }
+    assert.equal(gone.size,7);
+  }
+});
+
+test('Aircraft and clouds recycle beyond both ends of the widest panorama',async()=>{
+  const {sky}=await import('../folded-paper/sky.js');
+  const scene=new T.Scene(),tick=sky(scene,[],{viewWidth:panoramaWidth});
+  const ships=Array.from({length:6},(_,i)=>scene.getObjectByName('Airliner '+(i+1)));
+  const clouds=scene.getObjectsByProperty('name','Cirrus');
+  const previous=new Map(),crossed=new Set();
+  function check(o,margin){
+    const x=o.visible?o.position.x:null,prev=previous.get(o)??null;
+    if(prev===null||x===null||Math.abs(x-prev)>1000){
+      for(const p of [prev,x])if(p!==null)assert.ok(Math.abs(p-W/2)>panoramaWidth/2+margin,o.name);
+      if(prev!==null)crossed.add(o);
+    }
+    previous.set(o,x);
+  }
+  let time=0;
+  for(let i=0;i<2200;i++){
+    time+=.09;
+    tick(time,null,.09);
+    for(const ship of ships)check(ship,ship.scale.x*76);
+  }
+  // The slowest clouds take almost an hour to make a full circuit.
+  for(const cloud of clouds)previous.set(cloud,cloud.position.x);
+  for(let i=0;i<370;i++){
+    time+=10;
+    tick(time,null,10);
+    for(const cloud of clouds)check(cloud,174);
+  }
+  assert.equal(crossed.size,ships.length+clouds.length);
 });

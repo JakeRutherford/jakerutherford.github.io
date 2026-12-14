@@ -10,6 +10,7 @@ import {ibex} from '../folded-paper/ibex.js';
 import {garden} from '../folded-paper/bloom.js';
 import {path} from '../folded-paper/path.js';
 import {seedPost} from '../folded-paper/seed-post.js';
+import {W,panoramaWidth} from '../folded-paper/dimensions.js';
 function valley(withGliders=false,portrait=false){
   const scene=new T.Scene(),mineScene=new T.Scene(),world={hull:V(),swimmers:[],portrait};
   const land=landscape(scene,null),actions=[];
@@ -183,6 +184,54 @@ test('A rider waits for the hatch, follows the gallop and dismounts on the far m
   assert.equal(a.slot.job?.duty,'survey');
   advance(4);
   assert.ok(root.position.x<1440);
+});
+
+test('The ibex and its passenger enter from beyond the current edge and walk continuously to the ledge',()=>{
+  // On the steep downslope the horns reach farther ahead of the feet.
+  for(const width of [portraitWidth,W,1770,1830,2048,2600,panoramaWidth]){
+    const phone=width===portraitWidth;
+    const {net,advance,scene,world}=valley(false,phone);
+    const goat=scene.getObjectByName('Origami ibex'),a=net.actors[2];
+    const rider=a.rig.root;
+    advance(.25);
+    const home=goat.position.clone();
+    net.take(a);
+    net.put(a,{p:{x:home.x,y:617},v:V()});
+    let hidden=false,previous,entered=false,arrived=false;
+    advance(25,()=>{
+      if(!goat.visible){
+        hidden=true;
+        // A window change while grazing must affect the return route.
+        world.viewWidth=width;
+        return;
+      }
+      if(!hidden||arrived)return;
+      if(!previous){
+        for(const actor of [goat,rider]){
+          assert.ok(actor.visible);
+          const box=new T.Box3().setFromObject(actor,true);
+          const left=phone?project(box.min.x,0,box.min.z).x:box.min.x;
+          assert.ok(left>(W+width)/2,'Partial silhouette at '+width);
+        }
+      }else{
+        assert.ok(previous.x>=goat.position.x&&previous.distanceTo(goat.position)<9);
+      }
+      previous=goat.position.clone();
+      // Opening a narrower window midway through the walk must not
+      // teleport the ibex or reset the passenger's dismount time.
+      if(!entered&&previous.x<(W+width)/2){
+        entered=true;
+        if(!phone)world.viewWidth=W;
+      }
+      if(world.saddle.active&&a.slot.mode==='ride'){
+        const pose=world.saddle.pose(a.slot);
+        if(!pose.off)assert.ok(pose.point.distanceTo(rider.position)<.01);
+      }
+      if(goat.position.equals(home))arrived=true;
+    });
+    assert.ok(entered&&arrived&&!world.saddle.active);
+    assert.equal(a.slot.mode,'walk');
+  }
 });
 
 test('Picking a rider up in mid-stride releases the seat and restores the worker',()=>{

@@ -1,5 +1,8 @@
 // Coordinates of the original unscaled paper model, shared by layout and rendering.
 export const W=1672,portraitWidth=954,rim=951;
+// The full panoramic backing, including both outer slopes. The 46.5vw
+// minimum for --paper-width keeps the widest desktop lens inside it.
+export const panoramaWidth=3600;
 export const bottom=117+.65*W;
 export function fieldWidth(w,landscapeHeight,mobile){
   return mobile?portraitWidth:Math.max(W,w*.65*W/landscapeHeight);

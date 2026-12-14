@@ -1,5 +1,5 @@
 import {T,V,Cuts,group,at,row,ivory,brass,gold,foil,lamp,ink,S,tau} from './craft.js';
-import {project} from './portrait.js';
+import {project,viewEdge} from './portrait.js';
 import {hillside} from './hillside.js';
 import {pour} from './irrigation.js';
 import {rosette} from './planting.js';
@@ -205,7 +205,8 @@ export function seedPost(scene,{bank,village},actions,world){
   cargo.position.set(0,-16,0);
   root.add(cargo);
 
-  let departed=-20,route,banked=-10,requested=false;
+  let departed=-20,cleared=-20,route,banked=-10,requested=false;
+  const outbound=V();
   let loading,feed=0,untilAuto=4.5;
   let passenger=null,boardedAt=0;
   world.glider={
@@ -246,6 +247,9 @@ export function seedPost(scene,{bank,village},actions,world){
     }
     route=flight(post.departures++,field.altitude);
     departed=t;
+    // Keep the original timing over the flower plots and the jump point.
+    // Past the firs, coast along the last tangent at the same airspeed.
+    outbound.copy(route.getTangentAt(1)).multiplyScalar(route.getLength()/flightTime);
     // A passenger can still catch a ride while every site is occupied.
     // Keep the cartridge in its bay until there's a patch to sow.
     cargo.visible=sow;
@@ -257,13 +261,14 @@ export function seedPost(scene,{bank,village},actions,world){
   }
 
   function fly(t){
-    const f=(t-departed)/flightTime;
+    const elapsed=t-departed,progress=elapsed/flightTime,f=Math.min(1,progress);
     const v=route.getTangentAt(f);
     const roll=sin(PI*S(t-banked,0,.87));
     root.visible=true;
     root.position.copy(route.getPointAt(f));
+    if(elapsed>flightTime)root.position.addScaledVector(outbound,elapsed-flightTime);
     root.rotation.set(Math.asin(v.y),Math.atan2(-v.x,-v.z),
-      -.82*sin(f*PI*3.5)*S(f,0,.16)+roll*1.12,'YXZ');
+      -.82*sin(progress*PI*3.5)*S(f,0,.16)+roll*1.12,'YXZ');
     const size=1-.62*S(f,.02,.64);
     root.scale.setScalar(size);
     fold(.08*(1-S(f,0,.13))+.22*roll);
@@ -274,8 +279,20 @@ export function seedPost(scene,{bank,village},actions,world){
 
   return (t,p,dt,still)=>{
     irrigate(t,world.irrigation.nursery);
-    const reload=t-departed-flightTime;
-    if(reload>=0)route=null;
+    if(route&&t>=departed+flightTime){
+      const end=route.points.at(-1);
+      // Allow for the whole wingspan and one slow frame. Recheck during
+      // the glide in case the visitor widens the window mid-flight.
+      const edge=viewEdge(world,-1,end.z)-90;
+      const exit=departed+flightTime+Math.max(0,(edge-end.x)/outbound.x);
+      if(t>=exit){
+        // A narrower window can put the old exit time in the past.
+        // Always let the cradle rise from rest after an extended glide.
+        cleared=root.position.x<end.x?t:exit;
+        route=null;
+      }
+    }
+    const reload=route?-1:t-cleared;
     if(!loading&&reload>=0)loading=bays.find(b=>b.ready);
     // An early tap sends the glider with nursery seeds. Any cartridge
     // still on the runner rolls back to its bay until the rails rise.

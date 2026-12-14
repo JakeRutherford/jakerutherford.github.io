@@ -1,5 +1,4 @@
-import {atDepth} from './portrait.js';
-import {W,portraitWidth} from './dimensions.js';
+import {viewEdge} from './portrait.js';
 import {T,mesh,V,Cuts,at,group,S,L,random,tau,ivory,gold,brass,foil,lamp,ink} from './craft.js';
 
 const vermilion=0xe34b25,pearl=0xfff8ea,slate=0x315365;
@@ -272,10 +271,7 @@ export function sky(scene,actions,world){
   // The phone's perspective lens sees farther across the distant lanes.
   // Start the whole craft beyond its own edge, including the wing tips.
   function boundary(v,side){
-    const width=world.skyWidth??(world.portrait?portraitWidth:W);
-    const x=(W+side*width)/2;
-    const edge=world.portrait?atDepth({x,y:0},v.z-56).x:x;
-    return edge+side*(78*v.size+4);
+    return viewEdge(world,side,v.z-56)+side*(78*v.size+12);
   }
   return (t,p,dt)=>{
     airTime+=dt;

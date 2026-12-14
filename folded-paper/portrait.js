@@ -1,10 +1,10 @@
 import {T,at,cos,sin,row,W,V,S} from './craft.js';
-import {rim} from './opening.js';
+import {rim,portraitWidth} from './dimensions.js';
 
 // In portrait the meadow occupies the same width as a floor of the cave.
 // Keep its trail end at 1:1 in scene units. Looking down the lake from
 // here fits the wider railway and the village in the same field of view.
-export {portraitWidth} from './dimensions.js';
+export {portraitWidth};
 const depth=1205,focus=2350,slope=.45,lateral=.071;
 const eye=at(W/2-focus*lateral,rim-focus*slope,depth+focus);
 const horizon=rim-focus*(sin+slope);
@@ -17,6 +17,13 @@ export function project(x,y,z){
 export function atDepth(p,z){
   const k=(eye.z-z)/focus;
   return {x:eye.x+(p.x-eye.x)*k,y:rim+(p.y-rim)*k-(z-depth)*slope};
+}
+// Horizontal edge at an actor's depth, in world units. The portrait
+// camera sees a wider stretch of the far hills than of the near bank.
+export function viewEdge(world,side,z){
+  const width=world.viewWidth??(world.portrait?portraitWidth:W);
+  const x=(W+side*width)/2;
+  return world.portrait?atDepth({x,y:0},z).x:x;
 }
 // Intersect the same ray with the surface of the water or meadow.
 export function atHeight(p,h){

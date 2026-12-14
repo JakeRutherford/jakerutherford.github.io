@@ -91,7 +91,7 @@ export function makePaper(renderer,stock,mobile){
       width=w*scale;height=h*scale;
       // Lock the bottom edge to the cut section regardless of text wrapping.
       left=(W-width)*.5;start=bottom-height;
-      world.skyWidth=width;
+      world.viewWidth=width;
       world.skyTop=world.portrait?atDepth({x:0,y:start},-601).y:start;
       if(world.portrait)frame(portrait,left,start,width,height);
       else{

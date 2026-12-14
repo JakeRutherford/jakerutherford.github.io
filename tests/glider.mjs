@@ -4,6 +4,7 @@ import {T,V} from '../folded-paper/craft.js';
 import {landscape} from '../folded-paper/valley.js';
 import {ibex} from '../folded-paper/ibex.js';
 import {seedPost} from '../folded-paper/seed-post.js';
+import {W,panoramaWidth} from '../folded-paper/dimensions.js';
 
 const land=landscape(new T.Scene(),null);
 function station(withIbex=false){
@@ -44,6 +45,47 @@ test('Tapping an empty launcher sends one glider and tapping in flight banks it'
   assert.equal(post.podsFlown,0);
   tap(7);step(7.05);
   assert.equal(post.departures,2);
+});
+
+test('The glider clears the outer trees before reloading, even if the window widens in flight',()=>{
+  for(const width of [W,2048,2650,panoramaWidth]){
+    const {world,craft,step,tap,flowers}=station();
+    const plane=craft[0];
+    world.automaticFlights=false;
+    tap(0);
+    let last,cleared=false;
+    for(let i=0;i<120;i++){
+      const t=i*.09;
+      if(t>5)world.viewWidth=width;
+      step(t,false,.09);
+      if(plane.visible&&plane.position.x<400){
+        if(last)assert.ok(plane.position.x<last&&last-plane.position.x<45);
+        last=plane.position.x;
+      }else if(last!==undefined&&!cleared){
+        assert.ok(last+35<(W-width)/2,'Wing still in view at '+width);
+        cleared=true;
+      }
+    }
+    assert.ok(cleared&&plane.visible&&plane.position.x>1000);
+    assert.equal(flowers.count,5);
+  }
+});
+
+test('Narrowing the view during an extended flight still lets the next glider rise from the cradle',()=>{
+  const {world,craft,step,tap}=station();
+  world.viewWidth=panoramaWidth;
+  world.automaticFlights=false;
+  tap(0);
+  for(let i=0;i<=130;i++)step(i*.05);
+  const plane=craft[0];
+  assert.ok(plane.visible&&plane.position.x<0);
+  world.viewWidth=W;
+  step(6.55);
+  assert.ok(!plane.visible);
+  step(6.65);
+  assert.ok(plane.visible&&plane.position.x>1000&&plane.position.y<10);
+  step(7.4);
+  assert.ok(plane.position.y>120);
 });
 
 test('An early launch returns a half-loaded pod to its bay for the next flight',()=>{
