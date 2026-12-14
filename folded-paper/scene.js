@@ -49,6 +49,13 @@ export async function makePaper(renderer,schedule){
     const {name,run}=action;
     const button=document.createElement("button");
     button.type="button";button.setAttribute("aria-label",name);
+    // Keep one stable keyboard stop on the launcher. A glider can
+    // travel beyond the pointer before the visitor releases a click.
+    if(action.duplicate){
+      button.tabIndex=-1;
+      button.style.zIndex='1';
+      button.addEventListener('pointerdown',e=>button.setPointerCapture(e.pointerId));
+    }
     button.addEventListener("click",e=>{
       run(age);
       if(reduced.matches)playUntil=age+(action.name==='Origami ibex'?action.duration:9);
@@ -57,16 +64,18 @@ export async function makePaper(renderer,schedule){
     controls.append(button);return button;
   });
   const place=(action,i)=>{
+    const button=buttons[i];
+    if(action.hidden){button.hidden=true;return}
     const {w,h}=action;
     const {x,y,k=1}=world.portrait?project(action.x,action.y,action.z):action;
-    const button=buttons[i];
     button.hidden=x+w*k/2<left||x-w*k/2>left+width;
     const cx=(x-left)/scale,cy=(y-start)/scale;
     button.style.left=cx+'px';button.style.top=cy+'px';
-    button.style.width=Math.max(w*k/scale,44)+'px';
-    button.style.height=Math.max(h*k/scale,44)+'px';
+    const min=action.minSize??44;
+    button.style.width=Math.max(w*k/scale,min)+'px';
+    button.style.height=Math.max(h*k/scale,min)+'px';
   };
-  const moving=fixed.map((a,i)=>({a,i})).filter(({a})=>a.name==='Irrigation skiff');
+  const moving=fixed.map((a,i)=>({a,i})).filter(({a})=>a.moving);
   const surface={
     world,scene,
     view(){return {left,start,scale,width,height,portrait:world.portrait,rect:controls.getBoundingClientRect()}},
@@ -113,6 +122,7 @@ export async function makePaper(renderer,schedule){
     },
     point(p){focus=p?{x:left+width*(p.x+1)/2,y:start+height*(1-p.y)/2}:null},
     update(dt,still){
+      world.automaticFlights=!still;
       const paused=still&&!this.playingAction;
       if(!paused)age+=dt;
       pleats(still?1:travel);

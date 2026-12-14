@@ -1,4 +1,5 @@
-import {T,V,Cuts,group,at,ivory,brass,gold,foil,lamp,ink,S,tau} from './craft.js';
+import {T,V,Cuts,group,at,row,ivory,brass,gold,foil,lamp,ink,S,tau} from './craft.js';
+import {hillside} from './hillside.js';
 import {pour} from './irrigation.js';
 import {rosette} from './planting.js';
 
@@ -170,159 +171,128 @@ function port(scene,x,z){
   return {point,route,load,ready:false,owner:null};
 }
 
-// Every seed has a landing place on a grass terrace. Work across the
-// slope in three passes, allowing the previous flowers to go to seed.
-function hillside(scene,village){
-  const c=new Cuts(),patches=[];
-  for(let j=0;j<3;j++){
-    const patch=group(scene),drops=[];
-    patch.name='Alpine wildflowers';
-    for(let i=0;i<9;i++){
-      // Stay downhill of both chalets and above the rocky high-water line.
-      const x=702-18*i-5*j+3*sin(i*4+j);
-      const foot=village(x,4.61+j*.204+.044*sin(i*2.6)-.17*S(x,627,698));
-      const height=8+4*cos(i*4+j)**2;
-      const plant=group(patch,foot),tip=V(0,height,0);
-      const tint=[0xffc637,0xff6033,white][(i+2*j)%3];
-      c.rod(V(),tip,1,0x668129,undefined,.74,5);
-      for(const s of [-1,1])c.tri(V(),V(s*7,height*.68,0),V(0,height*.53,2),0xc2d448);
-      for(let k=0;k<5;k++){
-        const a=k*tau/5;
-        const b=tip.clone().add(V(6*cos(a),5*sin(a),.5));
-        const m=tip.clone().add(V(3*cos(a),3*sin(a),2.4));
-        for(const s of [-1,1]){
-          const p=tip.clone().add(V(3*cos(a)+s*2*sin(a),3*sin(a)-s*2*cos(a),1));
-          c.tri(tip,p,m,tint,lamp);c.tri(p,b,m,tint,lamp);
-        }
-      }
-      c.ball(tip.clone().add(V(0,0,2)),2.25,2.25,2,0xec8a0b,undefined,6);
-      c.finish(plant);
-      const seed=group(scene);
-      c.ball(V(),3,5,3,0xffac24,undefined,6);
-      c.tri(V(),V(0,10,0),V(6,13,0),white);
-      c.tri(V(),V(0,10,0),V(-6,12,2),ivory);c.finish(seed,false);
-      seed.visible=plant.visible=false;
-      drops.push({seed,plant,foot,release:Infinity,retire:Infinity});
-    }
-    patches.push(drops);
-  }
-  return {send(t,j,curve){
-    const patch=patches[j%3];
-    for(const [i,d] of patch.entries()){
-      // Release above the correct terrace, just upwind of its landing place.
-      let lo=.39,hi=.93;
-      for(let k=0;k<13;k++){
-        const mid=(lo+hi)/2;
-        if(curve.getPointAt(mid).x>d.foot.x+37)lo=mid;else hi=mid;
-      }
-      d.origin=curve.getPointAt(hi);d.release=t+hi*flightTime;
-      patches[(j+1)%3][i].retire=t+1.85+i*.085;
-      d.retire=Infinity;
-    }
-  },update(t){
-    for(const patch of patches)for(const d of patch){
-      const a=t-d.release;
-      d.seed.visible=a>=0&&a<1;
-      if(d.seed.visible){
-        d.seed.position.lerpVectors(d.origin,d.foot,a);
-        d.seed.position.y+=34*a*(1-a);
-        d.seed.position.x+=8*sin(a*tau)*sin(PI*a);
-        d.seed.rotation.y=a*9;
-      }
-      const growth=S(a,1,1.85)*(1-S(t-d.retire,0,1.1));
-      d.plant.visible=growth>.01;
-      if(d.plant.visible)d.plant.scale.setScalar(growth);
-    }
-  }};
-}
-
 const flightTime=5.3;
-function flight(j){
+function flight(j,high){
   const drift=29*sin(j*2.4);
   return new T.CatmullRomCurve3([
     pad,pad.clone().addScaledVector(direction,95),
-    at(875,611+drift,675),at(949,501+drift,370),
-    at(842,464,219),at(681,480+drift*.4,164),
-    at(491,489+drift*.5,129),at(254,405+drift,51),at(-130,357,-43)
+    // Climb earlier and turn further inland for the terraces above the
+    // chalets, so the seeds can fall straight into the upper meadow.
+    at(875,611+drift,675),at(949,501+drift-51*high,370),
+    at(842,457-58*high,219-258*high),at(681,473+drift*.4-91*high,142-264*high),
+    at(491,478+drift*.5-97*high,108-241*high),at(254,405+drift-53*high,51-156*high),at(-130,357,-43)
   ]);
 }
 
 export function seedPost(scene,{bank,village},actions,world){
   const irrigate=terrace(scene,bank),lift=cradle(scene),field=hillside(scene,village);
   const bays=[port(scene,985,1093),port(scene,1121,1074)];
-  const planes=[glider(scene),glider(scene)];
-  const cargo=bays[0].load.clone();
-  scene.add(cargo);
-  cargo.name='Airborne seeds';
-  const post=world.post={bays,departures:0,deliveries:0,
+  // The nursery has a standing supply of marigolds. Robot deliveries
+  // add alpine varieties and let the next automatic flight leave sooner.
+  const post=world.post={bays,departures:0,deliveries:0,podsFlown:0,
     deposit(bay,worker){
       if(bay.owner!==worker||bay.ready)return false;
       bay.owner=null;bay.ready=true;post.deliveries++;
       return true;
     }};
-  // One pod from the previous shift is ready at opening. Subsequent
-  // departures need the crew to bring actual pods from the fields or nursery.
   bays[1].ready=true;
-  let docked=planes[0],outbound,loading,departed=-20,loadedAt=0,next=2.6;
-  let requested=false,route,flutter=-10;
-  const action={name:'Seed glider',z:970,x:1063,y:795,w:160,h:122,
-    run(t){requested=true;flutter=t}};
-  actions.push(action);
+  const resetTime=1.4;
+  let departed=-20,loading,loadedAt=0,requested=false;
+  const launch={name:'Seed glider',z:pad.z,x:pad.x,y:row(pad),w:160,h:122,
+    run(){requested=true}};
+  actions.push(launch);
+
+  // Keep a separate aircraft on the rails while the others are out.
+  // Even continuous taps cannot allocate more planes or interrupt a pass.
+  const planes=Array.from({length:1+Math.ceil(flightTime/resetTime)},()=>{
+    const plane=glider(scene);
+    const cargo=bays[0].load.clone();
+    cargo.name='Airborne seeds';
+    cargo.visible=false;
+    plane.root.add(cargo);
+    const target={name:'Flying glider',moving:true,hidden:true,duplicate:true,minSize:24,
+      run(t){plane.bank=t;requested=true}};
+    actions.push(target);
+    return Object.assign(plane,{target,cargo,bank:-10,route:null});
+  });
+  let docked=planes[0];
+
+  function depart(t,supplied){
+    if(supplied){
+      loading.ready=false;
+      loading=null;
+      post.podsFlown++;
+    }
+    docked.route=flight(post.departures++,field.altitude);
+    docked.start=departed=t;
+    docked.cargo.visible=true;
+    docked.root.visible=true;
+    docked.sowing=field.send(t,docked.route,flightTime,supplied);
+    docked=planes.find(plane=>!plane.route);
+    requested=false;
+  }
+
+  function fly(plane,t){
+    const {route,root,start,target,cargo}=plane;
+    const f=(t-start)/flightTime;
+    if(f>=1){
+      root.visible=cargo.visible=false;
+      target.hidden=true;
+      plane.route=null;
+      return;
+    }
+    const v=route.getTangentAt(f);
+    const bank=sin(PI*S(t-plane.bank,0,.87));
+    const previous=root.position.x;
+    root.position.copy(route.getPointAt(f));
+    if(!plane.sowing)field.breeze(t,previous,root.position.x);
+    root.rotation.set(Math.asin(v.y),Math.atan2(-v.x,-v.z),
+      -.82*sin(f*PI*3.5)*S(f,0,.16)+bank*1.12,'YXZ');
+    const size=1-.62*S(f,.02,.64);
+    root.scale.setScalar(size);
+    plane.fold(.08*(1-S(f,0,.13))+.22*bank);
+    cargo.position.set(0,-16,0);
+    // Once the meadow is full the plane keeps its load for the next valley.
+    cargo.scale.setScalar(.62*(plane.sowing?S(root.position.x,390,756):1));
+    const {x,z}=root.position;
+    Object.assign(target,{hidden:f<.047||f>.82,x,y:row(root.position),z,w:115*size,h:84*size});
+  }
+
   return (t,p,dt,still)=>{
     irrigate(t,world.irrigation.nursery);
-    if(!loading&&t-departed>2.35){
-      const ready=bays.find(b=>b.ready);
-      if(ready){
-        loading=ready;
-        loadedAt=t;
-      }
+    for(const plane of planes)if(plane.route)fly(plane,t);
+    // A cartridge in transit keeps moving along the runner if the visitor
+    // sends the waiting plane early. The next plane takes that cartridge.
+    const elapsed=t-departed;
+    if(!loading&&elapsed>.48){
+      loading=bays.find(b=>b.ready);
+      loadedAt=t;
     }
-    const since=t-loadedAt;
-    if(loading&&since>1.38&&(requested||t>=next)&&t-departed>flightTime&&!still){
-      loading.ready=false;
-      loading=null;requested=false;
-      outbound=docked;docked=planes[1-planes.indexOf(outbound)];
-      route=flight(post.departures);
-      field.send(t,post.departures,route);
-      post.departures++;
-      departed=t;next=t+12.5;
+    const feed=S(t-loadedAt,0,1.05);
+    const supplied=!!loading&&feed===1;
+    const due=post.departures===0?t>=2:elapsed>=(supplied?6.4:9);
+    if(!still&&elapsed>=resetTime&&(requested||due&&world.automaticFlights!==false)){
+      const plane=docked;
+      depart(t,supplied);
+      fly(plane,t);
     }
+
     const u=t-departed;
-    lift(S(u,.28,.94)*(1-S(u,1.33,2.52)));
-    const rise=S(u,1.08,2.54);
+    lift(S(u,.1,.39)*(1-S(u,.54,1.09)));
+    const rise=S(u,.38,1.05);
     docked.root.visible=rise>0;
     docked.root.position.copy(pad);
-    // Start with even the folded wingtips below the hatch.
     docked.root.position.y-=139*(1-rise);
+    docked.root.scale.setScalar(1);
     docked.root.rotation.set(pitch*rise,yaw,0,'YXZ');
-    docked.fold(1-S(u,2.06,3.47)*.92);
-    const hover=p?1-S(Math.hypot(p.x-action.x,p.y-action.y),22,112):0;
-    const response=1-S(t-flutter,0,.83);
-    if(u>3.47)docked.fold(.08+.18*hover*(.5+.5*sin(4*t))+.43*response*sin(PI*response));
+    const hover=p?1-S(Math.hypot(p.x-launch.x,p.y-launch.y),22,112):0;
+    docked.fold(1-S(u,.83,resetTime)*(.92-.18*hover*(.5+.5*sin(4*t))));
     for(const b of bays){
       b.load.visible=b.ready;
-      if(b.ready){
-        const f=b===loading?S(since,0,1.27):0;
-        b.load.position.copy(b.route.getPointAt(f));
-        b.load.scale.setScalar(1-.38*f);
-      }
-    }
-    cargo.visible=false;
-    if(outbound){
-      const f=Math.min(1,u/flightTime);
-      const v=route.getTangentAt(f),root=outbound.root;
-      root.position.copy(route.getPointAt(f));
-      root.rotation.set(Math.asin(v.y),Math.atan2(-v.x,-v.z),
-        -.82*sin(f*PI*3.5)*S(f,0,.16), 'YXZ');
-      root.scale.setScalar(1-.62*S(f,.02,.64));
-      outbound.fold(.08*(1-S(f,0,.13)));
-      // Carry the same gold load all the way to the sowing pass.
-      cargo.visible=root.position.x>510;
-      if(cargo.visible){
-        cargo.position.copy(root.position).addScaledVector(V(0,-16,0),root.scale.x);
-        cargo.scale.setScalar(.62*root.scale.x*S(root.position.x,510,752));
-      }
-      if(f===1){root.visible=false;root.scale.setScalar(1);outbound=null}
+      if(!b.ready)continue;
+      const f=b===loading?feed:0;
+      b.load.position.copy(b.route.getPointAt(f));
+      b.load.scale.setScalar(1-.38*f);
     }
     field.update(t);
   };

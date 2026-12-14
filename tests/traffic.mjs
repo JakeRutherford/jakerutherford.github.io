@@ -222,7 +222,7 @@ test('A courier hands over a basket, the glider sows it and flowers grow on dry 
   const [bay]=post.bays;
   const courier=bay.owner;
   const gliders=scene.children.filter(o=>o.name==='Seed glider');
-  const flowers=scene.children.filter(o=>o.name==='Alpine wildflowers').flatMap(o=>o.children);
+  const flowers=scene.getObjectByName('Alpine wildflowers');
   advance(.95);
   assert.equal(gliders.filter(o=>o.visible).length,1);
   assert.ok(courier.rig.loaded&&courier.job.duty==='load');
@@ -233,16 +233,19 @@ test('A courier hands over a basket, the glider sows it and flowers grow on dry 
   advance(2.5);
   assert.equal(post.departures,1);
   assert.ok(scene.getObjectByName('Airborne seeds').visible);
-  assert.equal(flowers.filter(o=>o.visible).length,0);
+  assert.equal(flowers.count,0);
   advance(4);
-  const meadow=flowers.filter(o=>o.visible);
-  assert.equal(meadow.length,9);
-  assert.ok(meadow.every(o=>o.position.y>4));
+  assert.equal(flowers.count,9);
+  const pose=new T.Matrix4();
+  for(let i=0;i<flowers.count;i++){
+    flowers.getMatrixAt(i,pose);
+    assert.ok(pose.elements[13]>4);
+  }
   actions.find(a=>a.name==='Seed glider').run(7.9);
   advance(1);
   assert.equal(post.departures,2);
   advance(7);
-  assert.equal(flowers.filter(o=>o.visible).length,18);
+  assert.equal(flowers.count,18);
 });
 
 test('Picking up a courier frees the berth and does not manufacture seeds',()=>{
@@ -277,7 +280,8 @@ test('Gardeners and returning couriers keep supplying the gliders over repeated 
   const sources=new Set();
   advance(420,()=>{
     const onDeck=post.bays.filter(b=>b.ready).length;
-    assert.equal(post.departures+onDeck,1+post.deliveries);
+    assert.equal(post.podsFlown+onDeck,1+post.deliveries);
+    assert.ok(post.podsFlown<=post.departures);
     for(const bay of post.bays){
       if(!bay.owner)continue;
       assert.ok(!bay.ready&&bay.owner.rig.loaded);
@@ -286,7 +290,8 @@ test('Gardeners and returning couriers keep supplying the gliders over repeated 
     }
   });
   assert.equal(sources.size,2);
-  assert.ok(post.departures>=15);
+  assert.ok(post.podsFlown>=15);
+  assert.ok(post.departures>=47);
   assert.ok(world.irrigation.samples>=6);
   assert.deepEqual(world.irrigation.blooms,[5,0,5]);
 });

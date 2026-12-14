@@ -125,7 +125,7 @@ export function harbour(scene,world,actions){
   const water=world.irrigation={wharf:4,store:4,source:0,capacity:6,nursery:0,blooms:[0,0,0],
     outlet:wharf.vessel.localToWorld(V(5,29,0)),
     tap:faucet(scene,wharf.vessel.localToWorld(V()),.82,.572)};
-  const action={name:'Irrigation skiff',z:222,x:979,y:705,w:113,h:83,run(){summoned=true}};
+  const action={name:'Irrigation skiff',moving:true,z:222,x:979,y:705,w:113,h:83,run(){summoned=true}};
   actions.push(action);
   let angle=2.54,velocity=.27,hold=0,summoned=false,stop=Math.PI;
   // Leave a 94-unit channel in front of both rescue ladders.
