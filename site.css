@@ -23,17 +23,10 @@ a { color: inherit; text-decoration: none; }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
 ::selection { background: #ffc477; color: var(--rock); }
 [hidden] { display: none !important; }
-.wrap { width: min(84rem, 90%); margin-inline: auto; }
 .accent, nav a:hover, .email:hover { color: var(--accent); }
 .skip { position: absolute; z-index: 10; left: 1rem; top: -8rem; padding: .7rem 1rem; background: var(--accent); color: var(--rock); }
 .skip:focus { top: .5rem; }
 
-.masthead { --accent: #a14622; background: #f6edda; color: var(--ink); }
-.topbar { display: flex; align-items: center; min-height: 4.75rem; }
-.brand { display: inline-flex; align-items: baseline; font-size: 1.55rem; font-weight: 680; letter-spacing: -.08em; line-height: 1; }
-.brand-mark { align-self: center; margin-right: .65rem; font: 2.15rem/1 Arial, sans-serif; color: #b65224; }
-.location { margin-left: 1.6rem; border-left: 1px solid #70553655; padding-left: 1.6rem; font: .76rem/1.6 var(--mono); }
-.topbar nav { margin-left: auto; }
 nav { display: flex; align-items: center; gap: clamp(1.15rem, 2.7vw, 2.75rem); }
 nav a { font-size: .94rem; padding: .55rem 0; }
 
@@ -55,9 +48,14 @@ nav a { font-size: .94rem; padding: .55rem 0; }
   width: var(--paper-width); height: auto; left: 50%; transform: translateX(-50%);
   mask-image: linear-gradient(transparent, black 3%);
 }
-.intro { grid-row: 1; padding: clamp(2rem, 3.4vw, 4rem) 0 clamp(1rem, 2vw, 2.5rem); }
-.intro .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 7%; align-items: end; width: min(76%, 78rem); }
-h1 { font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-height: .91; letter-spacing: -.08em; font-weight: 560; }
+.intro {
+  grid-row: 1; display: grid; grid-template-columns: 1.1fr 1fr;
+  gap: .85rem 7%; align-items: end; width: min(76%, 78rem); margin-inline: auto;
+  padding: clamp(2rem, 3.4vw, 4rem) 0 clamp(1rem, 2vw, 2.5rem);
+}
+.intro nav { --accent: var(--ink); align-self: start; font-weight: 520; }
+.intro nav a:hover { text-decoration: underline; text-underline-offset: .3em; }
+h1 { grid-area: 1 / 1 / 3 / 2; font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-height: .91; letter-spacing: -.08em; font-weight: 560; }
 .intro p { max-width: 32ch; margin-bottom: .18em; font-size: clamp(1rem, 1.34vw, 1.3rem); line-height: 1.46; }
 .intro strong { font-weight: 650; }
 .gallery { margin-top: calc(-.077 * var(--paper-width)); }
@@ -72,17 +70,14 @@ h1 { font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-height: .91; letter-spacing
 .email { text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
 
 @media (max-width: 760px) {
-  .topbar { min-height: 4rem; }
-  .location { display: none; }
-  .intro { padding: 2rem 0 1rem; }
-  .intro .wrap { grid-template-columns: 1fr; gap: 1rem; width: 89%; }
-  h1 { font-size: clamp(3.1rem, 12vw, 4.6rem); }
+  .intro { grid-template-columns: 1fr; gap: 1rem; width: 89%; padding: .75rem 0 1rem; }
+  .intro nav { justify-self: end; gap: clamp(1.35rem, 6vw, 2rem); }
+  h1 { grid-area: auto; font-size: clamp(3.1rem, 12vw, 4.6rem); }
   .intro p { max-width: 36ch; }
 }
 @media (max-width: 480px) {
   nav { gap: clamp(.6rem, 3.8vw, 1rem); }
   nav a { font-size: clamp(.8rem, 3.6vw, .88rem); }
-  .brand-mark { font-size: 1.6rem; margin-right: .35rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
