@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {T,V} from '../folded-paper/craft.js';
+import {landscape} from '../folded-paper/valley.js';
+import {harbour} from '../folded-paper/harbour.js';
+import {crew} from '../folded-paper/crew.js';
+import {traffic} from '../folded-paper/traffic.js';
+import {ibex} from '../folded-paper/ibex.js';
+import {garden} from '../folded-paper/bloom.js';
+import {path} from '../folded-paper/path.js';
+function valley(){
+  const scene=new T.Scene(),mineScene=new T.Scene(),world={hull:V(),swimmers:[]};
+  const land=landscape(scene,null),actions=[];
+  const herd=ibex(scene,actions,land,world),bloom=garden(scene,land,actions,world,path(scene,land));
+  const skiff=harbour(scene,world,[]),crewTick=crew(scene,land,world,[]);
+  const net=traffic(mineScene,{scene,world},{activate(){}});
+  const plan={width:1600,lip:189,x:800,docks:[765,1390,2090,2770,3401,4110],mouth:800,h:5250,edge:310,ratio:.96};
+  net.changeFloors(plan);
+  let t=0;
+  function advance(seconds,observe){
+    for(let i=0;i<Math.round(seconds*20);i++){
+      t+=.05;
+      herd(t,null,.05);bloom(t,null,.05);
+      skiff(t,null,.05);crewTick(t,null,.05);net.step(t,.05);
+      observe?.(t);
+    }
+  }
+  return {world,net,advance,scene,mineScene,plan,actions};
+}
+
+test('A gardener walks to the opening and flies underground, keeping the same rig',()=>{
+  const {net,advance,scene,mineScene,plan}=valley();
+  const a=net.actors[0],rig=a.rig;
+  advance(1.5);
+  net.dispatch(a);
+  const seen=new Set();
+  advance(21,()=>{
+    seen.add(a.mode);
+    assert.strictEqual(a.rig,rig);
+    if(a.mode==='fly'&&-rig.root.position.y<plan.lip+115){
+      assert.ok(Math.abs(rig.root.position.x-plan.width/2)<42);
+    }
+    if(a.mode==='field')assert.strictEqual(rig.root.parent,scene);
+  });
+  for(const phase of ['field','fly','exit','work'])assert.ok(seen.has(phase),phase);
+  assert.strictEqual(rig.root.parent,mineScene);
+});
+
+test('Sending a cave worker up reaches the field and returns a sample',()=>{
+  const {net,advance,scene,world}=valley();
+  const a=net.actors[4];
+  advance(3);net.dispatch(a);
+  let visited=false,delivered=false;
+  advance(60,()=>{
+    if(a.mode==='field'){
+      visited=true;
+      assert.strictEqual(a.rig.root.parent,scene);
+      assert.ok(world.team.people.includes(a.slot));
+    }
+    if(visited&&a.level===4&&a.mode==='work'&&!a.rig.loaded)delivered=true;
+  });
+  assert.ok(visited&&delivered);
+});
+
+test('Dropping a flying worker into the lake retracts the rotor and starts a swimming route',()=>{
+  const {net,advance,mineScene,world,plan}=valley();
+  const a=net.actors.at(-1);
+  advance(5);assert.equal(a.mode,'fly');
+  const rotor=a.rig.root.getObjectByName('Flight rotor');
+  assert.ok(rotor.visible);
+  net.take(a);net.put(a,{p:{x:968,y:735},v:{x:0,y:0}});
+  assert.equal(rotor.visible,false);
+  const phases=new Set();
+  advance(13,()=>phases.add(a.slot?.mode));
+  for(const phase of ['swim','climb','walk'])assert.ok(phases.has(phase),phase);
+  net.take(a);net.put(a,{level:5,distance:410,origin:V(453,-plan.docks[4],180)});
+  advance(.7);
+  assert.equal(a.level,5);
+  assert.strictEqual(a.rig.root.parent,mineScene);
+  assert.ok(!world.team.people.some(b=>b.rig===a.rig));
+  let underway=false;
+  advance(40,()=>{underway||=net.actors.some(b=>b!==a&&b.mode==='fly')});
+  assert.ok(underway);
+});
+
+test('Repeated shifts renew crops and use the spiral stair and cave without duplicating crew',()=>{
+  const {net,advance,world,plan}=valley();
+  let usedStair=false,flights=0;
+  for(const width of [1600,900,1600]){
+    const mobile=width===900,k=mobile?1.95:1;
+    net.changeFloors({...plan,width,x:mobile?68:800,mouth:width/2,ratio:mobile?.565:.96,h:plan.h*k,docks:plan.docks.map(d=>d*k)});
+    advance(140,()=>{
+      const field=net.actors.filter(a=>a.mode==='field');
+      assert.equal(field.length,world.team.people.length);
+      assert.equal(new Set(world.team.people.map(b=>b.id)).size,field.length);
+      const flying=net.actors.filter(a=>a.mode==='fly');
+      assert.equal(new Set(flying.map(a=>a.air.lane)).size,flying.length);
+      flights+=flying.length;
+      for(const a of net.actors){
+        if(a.mode==='spiral')usedStair=true;
+        assert.ok(a.rig.root.position.toArray().every(Number.isFinite));
+      }
+    });
+  }
+  assert.ok(usedStair&&flights>800);
+  assert.ok(world.irrigation.harvests>=9);
+  assert.ok(world.irrigation.samples>=6);
+});
+
+
+test('The courier gathers a sample before descending through the middle of the trail',()=>{
+  const {net,advance,plan,world}=valley();
+  const courier=net.actors.at(-1);
+  assert.equal(courier.mode,'field');
+  assert.ok(Math.abs(world.team.trail.getPointAt(1).x-836)<.01);
+  let picked=false,flown=false;
+  advance(20,()=>{
+    if(courier.mode==='field'&&courier.rig.loaded)picked=true;
+    if(courier.mode==='fly'&&!flown){
+      assert.ok(picked);
+      assert.ok(Math.abs(courier.rig.root.position.x-plan.mouth)<32);
+      assert.equal(courier.dest,4);
+      flown=true;
+    }
+  });
+  assert.ok(flown);
+});
+
+test('Two workers dropped at the entrance fly independently without queuing',()=>{
+  const {net,advance,plan}=valley();
+  advance(2.7);
+  const pair=net.actors.slice(0,2);
+  for(const [i,a] of pair.entries()){
+    net.take(a);
+    net.put(a,{level:0,distance:0,origin:V(plan.mouth-38+i*76,-plan.lip,46)});
+  }
+  let together=false;
+  advance(6,t=>{
+    const lanes=[];
+    for(const a of pair){
+      if(t<3.35)assert.equal(a.mode,'fly');
+      if(a.mode==='fly')lanes.push(a.air.lane);
+    }
+    if(lanes.length===2){
+      together=true;
+      assert.notEqual(lanes[0],lanes[1]);
+    }
+  });
+  assert.ok(together);
+  for(const a of pair)assert.equal(a.mode,'work');
+});
+
+test('A rider waits for the hatch, follows the gallop and dismounts on the far meadow',()=>{
+  const {world,net,advance,scene,actions}=valley();
+  const a=net.actors[2],root=a.rig.root;
+  advance(.5);
+  actions.find(a=>a.name==='Origami ibex').run(.5);
+  advance(.35);
+  net.take(a);
+  net.put(a,{p:{x:1524,y:612},v:V(-800,300,0)});
+  let seated=false,distant=false,hidden=false,back=false,landed=false;
+  advance(18,()=>{
+    assert.equal(root.parent,scene);
+    const b=a.slot;
+    if(b.mode==='ride'){
+      const pose=world.saddle.pose(b);
+      assert.equal(root.visible,pose.visible);
+      if(pose.landing===1&&pose.off===0){
+        assert.ok(root.position.distanceTo(pose.point)<.01);
+        if(root.position.x>1500&&root.visible)seated=true;
+        if(root.position.x<500&&root.scale.x<.4)distant=true;
+        if(!root.visible)hidden=true;
+        if(root.visible&&hidden)back=true;
+      }
+    }else if(back&&b.mode==='walk'&&root.position.x>1400)landed=true;
+  });
+  assert.ok(seated&&distant&&hidden&&back&&landed);
+  assert.equal(root.scale.x,1);
+  assert.equal(a.slot.job?.duty,'survey');
+  advance(4);
+  assert.ok(root.position.x<1440);
+});
+
+test('Picking a rider up in mid-stride releases the seat and restores the worker',()=>{
+  const {world,net,advance}=valley(),a=net.actors[0];
+  advance(.25);net.take(a);net.put(a,{p:{x:1510,y:630},v:V()});
+  advance(5);
+  assert.ok(a.rig.root.scale.x<.75);
+  const b=a.slot;
+  net.take(a);
+  assert.equal(world.saddle.pose(b),null);
+  net.put(a,{p:{x:325,y:824},v:V()});
+  advance(.45);
+  assert.equal(a.rig.root.scale.x,1);
+  assert.equal(a.slot.mode,'walk');
+  assert.ok(a.rig.root.position.x<365);
+});
+
+test('Gardeners cross both meadows and tend individual wildflowers at close range',()=>{
+  const {world,advance}=valley();
+  const tended=new Set();
+  advance(105,()=>{
+    for(const b of world.team.people){
+      const flower=b.job?.flower;
+      if(!flower||!flower.tended)continue;
+      const p=flower.plant.position,q=b.root.position;
+      assert.ok(Math.hypot(q.x-p.x,q.z-p.z)<51);
+      tended.add(p.x);
+    }
+  });
+  assert.ok(Math.min(...tended)<360&&Math.max(...tended)>1300);
+  assert.deepEqual(world.irrigation.blooms,[5,0,5]);
+});

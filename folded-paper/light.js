@@ -1,0 +1,92 @@
+import {T,V,mesh,W} from "./craft.js";
+
+export function light(scene,renderer,camera){
+  scene.background=new T.Color(0xc4e4fa);
+  scene.add(new T.HemisphereLight(0xfff8f0,0xffdfba,1.49));
+  const key=new T.DirectionalLight(0xfff1d9,4.74);
+  key.target.position.set(830,75,35);key.position.set(-810,1640,938);
+  key.castShadow=true;key.shadow.mapSize.set(3072,3072);
+  Object.assign(key.shadow.camera,{left:-1380,right:1380,top:1420,bottom:-1420,near:55,far:4500});
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias=-.000095;key.shadow.normalBias=.7;
+  scene.add(key,key.target);
+  const cool=new T.DirectionalLight(0xfff1c7,1.69);
+  cool.position.set(740,330,-975);scene.add(cool);
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:4});
+  const size=new T.Vector2(),frame=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,2);
+  const uniforms={resolution:{value:size},base:{value:target.texture},bufferZ:{value:target.depthTexture},
+    units:{value:1},start:{value:0},height:{value:1}};
+  // Paint the sky before the transparent paper, so contrails still
+  // composite against clear air where the depth buffer is empty.
+  const sky=mesh(scene,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{start:uniforms.start,height:uniforms.height},depthWrite:false,
+    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,1.,1.);}',
+    fragmentShader:`varying vec2 st; uniform float start,height;
+      void main(){
+        float row=start+height*(1.-st.y);
+        float h=smoothstep(12.,437.,row+18.*(1.-st.x));
+        vec3 col=mix(vec3(.176,.464,.806),vec3(.788,.92,1.),h);
+        gl_FragColor=vec4(col+vec3(.045,.046,.066)*(1.-st.x),1.);
+      }`
+  }),false);
+  sky.frustumCulled=false;sky.renderOrder=-100;
+  mesh(frame,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+      uniform sampler2D base,bufferZ;uniform vec2 resolution;
+      uniform float units,start,height;
+      varying vec2 st;
+      float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
+      float ambient(float f){return clamp((f-.1)*.82,-.93,1.)*(1.-smoothstep(4.,18.,abs(f)));}
+      void main(){
+        float row=start+height*(1.-st.y);
+        float d=texture2D(bufferZ,st).r;
+        float seed=hash(gl_FragCoord.xy);
+        vec3 col=texture2D(base,st).rgb;
+        if(d<1.){
+          if(row<1020.){
+            float angle=seed*3.14159;
+            vec2 v=vec2(cos(angle),sin(angle));
+            float shade=0.,edge=0.;
+            for(int i=0;i<16;i++){
+              float f=float(i)/16.;
+              float stepSize=1.1+f*f*34./units;
+              vec2 delta=v*stepSize/resolution;
+              float a=(d-texture2D(bufferZ,st+delta).r)*6000.;
+              float b=(d-texture2D(bufferZ,st-delta).r)*6000.;
+              float scale=stepSize*units;
+              shade+=max(0.,ambient(a/scale)+ambient(b/scale));
+              if(i<4)edge+=smoothstep(4.,25.,max(-a,-b));
+              v=mat2(-.73737,.67549,-.67549,-.73737)*v;
+            }
+            col*=exp(-shade*.049*(1.-smoothstep(560.,680.,d*6000.-3000.)));
+            float dist=d*6000.-3000.;
+            // The warm front light gives way to cooler blue sky between ridges.
+            vec3 air=vec3(.73,.87,1.);
+            float mountain=smoothstep(500.,646.,dist);
+            col=mix(col,air,.092*smoothstep(55.,565.,dist)*(1.-mountain));
+            vec3 baseColour=col;
+            col*=vec3(1.065,1.065,1.12);
+            float lum=dot(col,vec3(.21,.72,.07));
+            col=max(vec3(0.),mix(vec3(lum),col,1.026));
+            col+=vec3(1.,.81,.50)*edge*.014;
+            col=mix(col,baseColour,mountain);
+          }
+        }
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+        float grain=seed-.5+(.5-hash(floor(gl_FragCoord.xy/2.)))*.4;
+        gl_FragColor.rgb+=grain*(d==1.?.009:.017);
+      }`
+  }),false);
+  return (start,height)=>{
+    renderer.getDrawingBufferSize(size);
+    if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
+    uniforms.units.value=height/size.y;
+    uniforms.start.value=start;uniforms.height.value=height;
+    renderer.setRenderTarget(target);
+    try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(null)}
+    renderer.render(frame,flat);
+  };
+}
