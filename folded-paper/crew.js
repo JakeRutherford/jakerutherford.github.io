@@ -1,7 +1,8 @@
 import {T,V,group,Cuts,at,row,ivory,gold,brass,foil,lamp,ink,S,L,clamp} from './craft.js';
-import {approach} from './opening.js';
+import {approach,centre} from './opening.js';
 import {wateringCan,pour,meadow,sampler} from './irrigation.js';
 import {wet,waterLanding,swimPath} from './routes.js';
+import {atHeight,portraitWidth,project} from './portrait.js';
 import {pasture} from './pasture.js';
 
 const trims=[0xe86319,0x118b8b,0xdd3828],shell=0xfff2d4;
@@ -80,13 +81,18 @@ export function crew(scene,land,world,actions){
     held=null;world.dragging=false;
     if(world.saddle?.mount(b,p)){
       b.mode='ride';b.from=b.root.position.clone();b.begin=now;
-      b.end=map.landing(1495,907);b.can.vessel.visible=false;
+      b.end=map.landing(world.portrait?1190:1495,907);b.can.vessel.visible=false;
       return;
     }
-    const x=clamp(p.x+v.x*.204,30,1640),y=clamp(p.y+v.y*.174,602,991);
-    const water=wet(p.x,p.y)||wet(x,y)||y<612;
+    const start=p.screen??p;
+    const end={x:start.x+v.x*.204,y:start.y+v.y*.174};
+    const from=p.screen?atHeight(start,0):start;
+    const to=p.screen?atHeight(end,0):end;
+    const x=clamp(to.x,30,1640),y=clamp(to.y,602,991);
+    const water=wet(from.x,from.y)||wet(x,y)||y<612;
     b.target=water?waterLanding(x,y,others(b)):null;
-    b.end=b.target?b.target.clone().setY(-18):map.landing(x,y+20);
+    if(b.target)b.end=b.target.clone().setY(-18);
+    else b.end=p.screen?map.landing(end.x,end.y+20,true):map.landing(x,y+20);
     b.from=b.root.position.clone();
     b.begin=now;b.mode='flight';
     b.duration=.35+clamp(Math.hypot(v.x,v.y)/2100,0,.43);
@@ -126,9 +132,14 @@ export function crew(scene,land,world,actions){
     return {flower:f,stand:map.stand(p,45,side)??map.stand(p,55,side)};
   }).filter(v=>v.stand).sort((a,b)=>a.stand.x-b.stand.x);
   const west=flowers.filter(v=>v.stand.x<760),east=flowers.filter(v=>v.stand.x>990);
+  function inMeadow(point,padding){
+    const {x}=project(point.x,row(point),point.z);
+    return Math.abs(x-centre)<portraitWidth/2-padding;
+  }
   function visit(b,choices,i){
     if(!choices.length)return;
     const job=choices.slice(i).concat(choices.slice(0,i)).find(v=>
+      (!world.portrait||inMeadow(v.stand,32)&&inMeadow(v.flower.plant.position,14))&&
       !people.some(o=>o.visit?.flower===v.flower));
     if(job)b.visit={...job,duty:'survey',target:job.flower.head.getWorldPosition(V())};
   }

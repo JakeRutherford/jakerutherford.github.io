@@ -1,5 +1,6 @@
 import {V,T,Cuts,L,S,random,at,row,colour,ivory,gold,foil} from './craft.js';
 
+import {limits} from './routes.js';
 import {approach} from './opening.js';
 
 // A single outcrop has a weathered horizontal shelf, a bevel and a much
@@ -51,6 +52,35 @@ function headlands(c){
     [1733,747,1710,797,1687,918]],761,176,384,877);
   ledge(c,[[1505,964,1490,988,1482,1000],[1588,900,1580,949,1574,985],[1660,866,1649,907,1640,968],
     [1731,855,1723,885,1716,955]],1124,65,120,457);
+}
+
+// Above the right bank the portrait camera sees the back of the promontory.
+// Give the ibex a narrower perch on this side of the same rock, with a
+// tapered foot clear of the workshop and the outer watering route.
+export function portraitShore(scene,bank){
+  const c=new Cuts();
+  ledge(c,[[1145,820,1160,834,1190,861],[1178,771,1196,799,1213,860],
+    [1202,739,1211,776,1236,858],[1233,718,1226,759,1252,851],
+    [1260,716,1250,735,1273,854],[1301,724,1287,746,1297,874],
+    [1353,733,1339,763,1326,874],[1404,746,1381,773,1348,881],
+    [1496,763,1440,789,1416,903]],761,160,236,877);
+  // Extend the two sloping banks to the actual cut edge of the lake.
+  // Where the pier begins the grass already dips below water.
+  let last;
+  for(let x=381;x<=1610;x+=14){
+    const p=bank(x,0),near=limits(x)[1];
+    const foot=V(x,-9,Math.min(p.z-10,near-28));
+    const roll=foot.clone().lerp(p,.53+.09*Math.sin(.039*x));
+    roll.y+=S(p.y,0,30)*(3+1.6*Math.sin(.066*x));
+    if(last){
+      c.quad(last.p,p,roll,last.roll,0x9a993e);
+      c.quad(last.roll,roll,foot,last.foot,0x797f39);
+      c.line([last.roll,roll],.88,0xc2a854);
+    }
+    last={p,roll,foot};
+  }
+  const parts=c.finish(scene);
+  return active=>{for(const m of parts)m.visible=active};
 }
 
 // Low, broken rock shelves leading into the water.

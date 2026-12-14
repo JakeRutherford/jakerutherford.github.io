@@ -169,11 +169,11 @@ export function railway(scene,actions,world){
   }
   let falling=false,centre=204,dir=1,speed=65,opened=0,armed=false,crash=-10,call=-10;
   const summon=t=>{call=t};
-  actions.push({name:'Mountain railway',x:1187,y:435,w:364,h:66,run(t){
+  actions.push({name:'Mountain railway',z:-77,x:1187,y:435,w:364,h:66,run(t){
     if(armed||t-crash<3.35)return;
     armed=true;summon(t);
   }});
-  actions.push({name:'Chalet',x:735,y:570,w:132,h:84,run:summon});
+  actions.push({name:'Chalet',z:-4,x:735,y:570,w:132,h:84,run:summon});
   const gap=186.5;
   return (t,p,dt)=>{
     const age=t-crash;

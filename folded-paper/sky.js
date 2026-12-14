@@ -74,6 +74,7 @@ function spaceport(scene,actions,world){
   const arm=group(base,V(-16,52,-4));
   c.box(V(7,0,0),15,2.7,3,ivory);c.finish(arm);
   const rocket=group(base);
+  rocket.name="Launch vehicle";
   c.disc(V(0,26,0),8,40,pearl,undefined,7,10);
   c.disc(V(0,47,0),7,7,slate,undefined,6.9,10);
   c.disc(V(0,55,0),6.9,10,pearl,undefined,3,10);
@@ -111,10 +112,14 @@ function spaceport(scene,actions,world){
   }
   let start=-30,next=15;
   const launch=t=>{if(t-start>=9.7){start=t;next=t+43}else if(t-start>4.5)next=start+9.71};
-  actions.push({name:'Ridge beacon',x:869,y:444,w:76,h:93,run:launch});
+  actions.push({name:'Ridge beacon',z:-601,x:869,y:444,w:76,h:93,run:launch});
   return t=>{
     if(t>next)launch(t);
-    const age=t-start,u=Math.max(age-.86,0),rise=42*u*u+4*u;
+    // Clear the top of the actual sky before resetting the pad. The
+    // portrait lens and a wrapped introduction both lengthen the climb.
+    const age=t-start,u=Math.max(age-.86,0);
+    const extra=Math.max(0,(565-(world.skyTop??0))/.949-1490);
+    const rise=42*u*u+4*u+extra*S(u,3.5,5.9);
     const load=S(age,7.7,9.64);
     const move=age<6.85;
     const climb=move?rise:-69*(1-load);
@@ -181,6 +186,8 @@ function contrail(scene,life,width,opacity){
   const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false});
   const strip=mesh(scene,geo,mat,false);strip.frustumCulled=false;
   return (t,p)=>{
+    // A breakpoint change moves the flight corridor in one frame.
+    if(samples.length&&Math.abs(samples[0].p.y-p.y)>150)samples.length=0;
     // Store the wrap immediately, even between normal samples, so a
     // trail cannot draw across the whole sky for a single frame.
     if(!samples.length||Math.abs(p.x-samples[0].p.x)>500||t-samples[0].t>=life/(n-3)){
@@ -244,7 +251,7 @@ export function sky(scene,actions,world){
       v.phase=(v.phase+dt/v.duration)%1;
       const f=v.phase,x=835+v.dir*(f-.5)*2240;
       const z=v.z+56*Math.sin(tau*f);
-      const r=v.height+(i?8:14)*Math.cos(f*tau+.7)-24*(1-S(Math.abs(x-1326),38,196));
+      const r=v.height-(world.portrait&&i<3?185:0)+(i?8:14)*Math.cos(f*tau+.7)-24*(1-S(Math.abs(x-1326),38,196));
       // Predict the crossing. Keep forward speed throughout the bank
       // and turn in depth as the launch passes the flight level.
       const ahead=(886-x)*v.dir,eta=ahead*v.duration/2240;

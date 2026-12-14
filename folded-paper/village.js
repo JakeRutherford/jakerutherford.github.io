@@ -139,7 +139,7 @@ function observatory(scene,actions){
   c.rod(V(-12,12,34),V(-12,12,36),4,0x1c495b);
   c.finish(telescope);
   let watch=false,aim=0,alt=0;
-  actions.push({name:'Observatory',x:1326,y:254,w:154,h:119,run(){watch=!watch}});
+  actions.push({name:'Observatory',z:-405,x:1326,y:254,w:154,h:119,run(){watch=!watch}});
   return (t,p,dt)=>{
     const near=p?1-S(Math.hypot(p.x-1326,p.y-251),46,162):0;
     const turn=near*(p?.x-1326||0)*.0042;

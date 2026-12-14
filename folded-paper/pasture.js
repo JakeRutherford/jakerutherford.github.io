@@ -1,4 +1,6 @@
 import {T,V,S,clamp,row} from './craft.js';
+import {project,portraitWidth} from './portrait.js';
+import {centre} from './opening.js';
 import {soil} from './irrigation.js';
 
 // The walkable sheet follows the contours of the cut paper, in XZ.
@@ -59,7 +61,14 @@ export function pasture(bank,trail,garden,flowers,fits){
     return id;
   };
   const closest=p=>nearest(q=>(q.x-p.x)**2+(q.z-p.z)**2);
-  function landing(x,y){
+  function landing(x,y,portrait=false){
+    // Compare the actual projected footings on the sloping foreground.
+    // A long flick towards either edge still lands within reach.
+    if(portrait)return nodes[nearest(p=>{
+      const q=project(p.x,row(p),p.z);
+      if(Math.abs(q.x-centre)>portraitWidth/2-32)return Infinity;
+      return (q.x-x)**2+(q.y-y)**2;
+    })].clone();
     return nodes[nearest(p=>(p.x-x)**2+2.5*(row(p)-y)**2)].clone();
   }
   function stand(target,reach,side){

@@ -148,19 +148,25 @@ export function forest(scene,{hill,cliff,village,bank}){
   }
   // Stagger the crowns front-to-back. The lower tiers need room to
   // swing past one another and behind the near edge of the outcrops.
+  const edges=[];
   for(const [x,t,h,z] of [[41,1.31,887,503],[203,.56,618,273],[315,.82,431,437],
     [433,.67,271,767],[537,.51,170,808],[576,.71,131,759],
     [1661,.79,314,587],[1289,.79,121,604],[1327,.69,92,531]]){
     const p=at(x,row(bank(x,t)),z);
-    spruce(c,p,h,x<200?0x365139:x>1250?0x778539:0x436936,h>700?9:h>500?10:h>290?7:h>160?5:4,(b,axis,radius,length,j)=>{
+    const offset=x===315?55:x===1289||x===1327?167:0;
+    const trunk=offset?new Cuts():c;
+    spruce(trunk,p,h,x<200?0x365139:x>1250?0x778539:0x436936,h>700?9:h>500?10:h>290?7:h>160?5:4,(b,axis,radius,length,j)=>{
       const g=group(scene,axis);b.finish(g);
+      if(offset)edges.push({tree:g,x,offset});
       tiers.push({g,axis,radius,y:row(axis)+length*.79,j,bend:0});
     });
+    if(offset)for(const tree of trunk.finish(scene))edges.push({tree,x:0,offset});
   }
   c.finish(scene);
-  return (time,p,dt)=>{
+  return (time,p,dt,still,portrait)=>{
+    for(const {tree,x,offset} of edges)tree.position.x=x+(portrait?offset:0);
     for(const a of tiers){
-      const dx=p?p.x-a.axis.x:1000,dy=p?p.y-a.y:1000;
+      const dx=p?p.x-a.g.position.x:1000,dy=p?p.y-a.y:1000;
       const distance=Math.hypot(dx,dy);
       const wind=(1-S(distance,12,a.radius+100))*Math.tanh(dx/40);
       a.bend+=(-wind*.093-a.bend)*(1-Math.exp(-dt*5.6));

@@ -3,7 +3,7 @@ import {swifts} from "./swifts.js";
 import {ibex} from "./ibex.js";
 import {seedPost} from "./seed-post.js";
 import {strata} from "./strata.js";
-import {path} from "./path.js";
+import {path,portraitShore} from "./path.js";
 import {village} from "./village.js";
 import {railway} from "./rail.js";
 import {forest} from "./forest.js";
@@ -11,7 +11,8 @@ import {garden} from "./bloom.js";
 import {harbour} from './harbour.js';
 import {crew} from './crew.js';
 import {lake,falls} from "./water.js";
-import {T,W,cos,sin,S,V,clamp} from "./craft.js";
+import {T,W,cos,sin,S,V} from "./craft.js";
+import {portraitCamera,portraitWidth,frame,project,atDepth,atHeight,skyline} from './portrait.js';
 import {light} from "./light.js";
 import {landscape} from "./valley.js";
 
@@ -20,16 +21,23 @@ export async function makePaper(renderer,schedule){
   stock.colorSpace=T.SRGBColorSpace;
   const scene=new T.Scene(),camera=new T.OrthographicCamera(0,W,610,-610,1,6001);
   camera.position.set(0,3000*sin,3000*cos);camera.lookAt(0,0,0);
-  const draw=light(scene,renderer,camera);
+  const draw=light(scene,renderer);
+  const phone=matchMedia('(max-width:760px)'),portrait=portraitCamera();
   const land=landscape(scene,stock);
+  const ridge=skyline(scene),shore=portraitShore(scene,land.bank);
   const ledges=path(scene,land),actions=[];
   const pleats=strata(scene,land);
-  const world={hull:V(),swimmers:[],dragging:false,scan:-10,pollinate:-10};
+  const world={portrait:phone.matches,hull:V(),swimmers:[],dragging:false,scan:-10,pollinate:-10};
   const post=seedPost(scene,land,actions,world);
+  // Pick against each object's depth, including the flat water plane.
+  const layer=(tick,z)=>(t,p,dt,still)=>tick(t,
+    p&&world.portrait?(z===null?atHeight(p,0):atDepth(p,z)):p,dt,still,world.portrait);
   const updates=[
-    sky(scene,actions,world),swifts(scene,world),ibex(scene,actions,land,world),post,
-    village(scene,land,actions),railway(scene,actions,world),forest(scene,land),
-    garden(scene,land,actions,world,ledges),lake(scene,world),falls(scene),harbour(scene,world,actions),crew(scene,land,world,actions)
+    layer(sky(scene,actions,world),-605),layer(swifts(scene,world),437),
+    layer(ibex(scene,actions,land,world),816),layer(post,970),
+    layer(village(scene,land,actions),-405),layer(railway(scene,actions,world),-77),
+    layer(forest(scene,land),560),
+    garden(scene,land,actions,world,ledges),layer(lake(scene,world),null),layer(falls(scene),72),harbour(scene,world,actions),crew(scene,land,world,actions)
   ];
   let left,start,width,height,scale,age=0,focus=null,scroll,travel=0;
   let playUntil=0;
@@ -49,18 +57,19 @@ export async function makePaper(renderer,schedule){
     controls.append(button);return button;
   });
   const place=(action,i)=>{
-    const {x,y,w,h}=action;
+    const {w,h}=action;
+    const {x,y,k=1}=world.portrait?project(action.x,action.y,action.z):action;
     const button=buttons[i];
-    button.hidden=!world.dragging&&(x+w/2<left||x-w/2>left+width);
+    button.hidden=x+w*k/2<left||x-w*k/2>left+width;
     const cx=(x-left)/scale,cy=(y-start)/scale;
     button.style.left=cx+'px';button.style.top=cy+'px';
-    button.style.width=Math.max(w/scale,action.grab?31:42)+'px';
-    button.style.height=Math.max(h/scale,42)+'px';
+    button.style.width=Math.max(w*k/scale,44)+'px';
+    button.style.height=Math.max(h*k/scale,44)+'px';
   };
-  const mobile=fixed.map((a,i)=>({a,i})).filter(({a})=>a.name==='Irrigation skiff');
+  const moving=fixed.map((a,i)=>({a,i})).filter(({a})=>a.name==='Irrigation skiff');
   const surface={
     world,scene,
-    view(){return {left,start,scale,width,height,rect:controls.getBoundingClientRect()}},
+    view(){return {left,start,scale,width,height,portrait:world.portrait,rect:controls.getBoundingClientRect()}},
     wake(){playUntil=age+20;schedule()},
     background(dt){
       if(!dt)return;
@@ -70,7 +79,7 @@ export async function makePaper(renderer,schedule){
       updates.at(-2)(age,null,dt);updates.at(-1)(age,null,dt);
     }
   };
-  return {scene,camera,surface,
+  return {scene,get camera(){return world.portrait?portrait:camera},surface,
     get playingAction(){return world.dragging||age<playUntil},
     attach(panel){
       panel.append(controls);
@@ -85,12 +94,20 @@ export async function makePaper(renderer,schedule){
       scroll();
     },
     pixelRatio:(w,h)=>Math.min(2,Math.sqrt(3400000/(w*h))),
-    resize(w,h,sky){
-      scale=W*.65/(h-sky);
+    resize(w,h){
+      world.portrait=phone.matches;
+      scale=(world.portrait?portraitWidth:W)/w;
       width=w*scale;height=h*scale;
-      left=(W-width)*.5;start=117-sky*scale;
-      Object.assign(camera,{left,right:left+width,top:610-start,bottom:610-start-height});
-      camera.updateProjectionMatrix();
+      // Lock the bottom edge to the cut section regardless of text wrapping.
+      left=(W-width)*.5;start=117+.65*W-height;
+      world.skyTop=world.portrait?atDepth({x:0,y:start},-601).y:start;
+      if(world.portrait)frame(portrait,left,start,width,height);
+      else{
+        Object.assign(camera,{left,right:left+width,top:610-start,bottom:610-start-height});
+        camera.updateProjectionMatrix();
+      }
+      ridge(world.portrait);shore(world.portrait);
+      focus=null;
       scroll?.();
       if(controls.parentElement)fixed.forEach(place);
     },
@@ -100,8 +117,8 @@ export async function makePaper(renderer,schedule){
       if(!paused)age+=dt;
       pleats(still?1:travel);
       for(const step of updates)step(age,focus,paused?0:dt,paused);
-      if(controls.parentElement)for(const {a,i} of mobile)place(a,i);
+      if(controls.parentElement)for(const {a,i} of moving)place(a,i);
     },
-    draw(){draw(start,height)}
+    draw(){draw(start,height,this.camera)}
   };
 }

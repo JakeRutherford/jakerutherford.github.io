@@ -7,7 +7,8 @@
 
 :root {
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --paper-width: max(100vw, min(40rem, 105vw));
+  --paper-width: 100vw;
+  --landscape-height: calc(var(--paper-width) * .65);
   --accent: #ffc477;
   --line: #ffddb747;
   --muted: #e2e1d9;
@@ -34,7 +35,7 @@ nav a { font-size: .94rem; padding: .55rem 0; }
 #about {
   position: relative;
   display: grid;
-  grid-template-rows: auto calc(var(--paper-width) * .65);
+  grid-template-rows: auto var(--landscape-height);
   isolation: isolate;
   overflow: hidden;
   background: #8dbce7;
@@ -70,6 +71,12 @@ h1 { grid-area: 1 / 1 / 3 / 2; font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-h
 .email { text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
 
 @media (max-width: 760px) {
+  /* The trail meets the cave at the same depth in both camera views. */
+  :root {
+    --paper-width: calc(100vw * 1672 / 954);
+    --landscape-height: calc(100vw * 1340 / 954);
+  }
+  .landscape img { width: 100%; bottom: 0; }
   .intro { grid-template-columns: 1fr; gap: 1rem; width: 89%; padding: .75rem 0 1rem; }
   .intro nav { justify-self: end; gap: clamp(1.35rem, 6vw, 2rem); }
   h1 { grid-area: auto; font-size: clamp(3.1rem, 12vw, 4.6rem); }

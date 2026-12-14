@@ -1,4 +1,5 @@
 import {V,T,S,row,group,Cuts,random,colour,tau,gold,ivory,foil,brass,dye,ink,lamp} from './craft.js';
+import {atDepth} from './portrait.js';
 import {planting,undergrowth} from './planting.js';
 import {reserveBeds} from './irrigation.js';
 const {sin,cos}=Math;
@@ -170,10 +171,14 @@ export function garden(scene,{bank,village},actions,world,ledges){
   const petals=Array.from({length:10},(_,i)=>collector(head,c,i,10));
   const centre={x:foot.x,y:row(foot)-30};
   let closed=false,unfold=0,burst=-20;
-  actions.push({name:'Solar flower',...centre,w:239,h:105,run(t){closed=!closed;burst=t}});
+  actions.push({name:'Solar flower',z:foot.z,...centre,w:239,h:105,run(t){closed=!closed;burst=t}});
   return (time,p,dt)=>{
-    const distance=(x,y)=>p?Math.hypot(p.x-x,p.y-y):2000;
-    const near=1-S(distance(centre.x,centre.y),22,159);
+    const distance=(x,y,z)=>{
+      if(!p)return 2000;
+      const v=world.portrait?atDepth(p,z):p;
+      return Math.hypot(v.x-x,v.y-y);
+    };
+    const near=1-S(distance(centre.x,centre.y,foot.z),22,159);
     unfold+=((closed?1:.068*(1-near))-unfold)*(1-Math.exp(-dt*4.7));
     rotor.rotation.y=.76*time;
     head.rotation.y=.19*Math.sin(time*.46);
@@ -181,7 +186,7 @@ export function garden(scene,{bank,village},actions,world,ledges){
     for(const f of flowers){
       const wave=time-burst-Math.abs(f.x-centre.x)*.001;
       const tending=time-(f.tended??-10);
-      const close=Math.max(S(tending,0,.56)*(1-S(tending,1.1,2.7)),1-S(distance(f.x,f.y),3,130),S(wave,0,.44)*(1-S(wave,.66,1.27)));
+      const close=Math.max(S(tending,0,.56)*(1-S(tending,1.1,2.7)),1-S(distance(f.x,f.y,f.plant.position.z),3,130),S(wave,0,.44)*(1-S(wave,.66,1.27)));
       f.bloom+=(close-f.bloom)*(1-Math.exp(-dt*5.4));
       f.plant.rotation.z=.047*sin(time*1.5+.018*f.x)+.12*f.bloom;
       f.petals.forEach((v,i)=>v.rotation.x=-.25+f.bloom*.29+.05*sin(time+i*2+f.x));

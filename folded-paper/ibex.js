@@ -205,6 +205,7 @@ export function ibex(scene,actions,land,world){
   c.finish(root);
   const play=hatch(root);
   const home=root.position.clone();
+  const inset=()=>world.portrait?208:0;
   const path=(x,k)=>land.bank(x,k).add(V(0,8,0));
   // Hoof beats are timed between actual landing sites on the bank. The
   // outcrop has one high drop and a broad switchback onto the footpath.
@@ -221,7 +222,7 @@ export function ibex(scene,actions,land,world){
   world.saddle={
     mount(bot,hit){
       if(passenger||clock-flee<11.35||Number.isFinite(pending)||
-        ((hit.x-1518)/114)**2+((hit.y-617)/130)**2>1)return false;
+        ((hit.x-1518+inset())/114)**2+((hit.y-617)/130)**2>1)return false;
       passenger=bot;clicks=0;seatAt=Math.max(clock+.48,start+3.24);
       pending=seatAt+.62;
       return true;
@@ -235,7 +236,7 @@ export function ibex(scene,actions,land,world){
         wait:Math.max(0,seatAt-.48-clock),off:Number.isFinite(pending)?0:S(time,11.35,12.17)};
     }
   };
-  const action={name:'Origami ibex',duration:3.5,x:1503,y:630,w:215,h:246,run(t){
+  const action={name:'Origami ibex',duration:3.5,z:816,get x(){return 1503-inset()},y:630,w:215,h:246,run(t){
     if(passenger||t-flee<11.35||Number.isFinite(pending))return;
     clicks=t-last<3.95?clicks+1:1;last=t;
     if(clicks>=4){
@@ -263,6 +264,10 @@ export function ibex(scene,actions,land,world){
       const f=S(time,8,11.35);
       root.position.copy(at(L(1785,1510,f),L(783,730,f)-beat*5*run,816));
     }else root.position.copy(home);
+    if(world.portrait){
+      root.position.x-=inset()*(running?1-S(step,0,1.7):1);
+      if(pointer)pointer={...pointer,x:pointer.x+inset()};
+    }
     root.scale.setScalar(size);
     root.rotation.z=run*(running?.09*Math.cos(u*Math.PI*2):.023*Math.sin(step*Math.PI));
     // Lift a forefoot slowly, paw forwards and plant it sharply.

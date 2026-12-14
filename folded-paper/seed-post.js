@@ -265,7 +265,7 @@ export function seedPost(scene,{bank,village},actions,world){
   bays[1].ready=true;
   let docked=planes[0],outbound,loading,departed=-20,loadedAt=0,next=2.6;
   let requested=false,route,flutter=-10;
-  const action={name:'Seed glider',x:1063,y:795,w:160,h:122,
+  const action={name:'Seed glider',z:970,x:1063,y:795,w:160,h:122,
     run(t){requested=true;flutter=t}};
   actions.push(action);
   return (t,p,dt,still)=>{

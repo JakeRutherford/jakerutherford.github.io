@@ -38,7 +38,7 @@ async function start(){
     const ratio=Math.min(devicePixelRatio,world.pixelRatio(w,h));
     if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
     renderer.setSize(w,h,false);
-    world.resize(w,h,intro.offsetHeight);
+    world.resize(w,h);
     schedule();
   }
   function point(event){

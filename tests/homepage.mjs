@@ -32,14 +32,14 @@ test('Every local dependency can be served from the static site directory',()=>{
     if(file.pathname.endsWith('/three.module.js'))return;
     const type=file.pathname.split('.').pop();
     const references={
-      html: /<(?:link|script|img)\b[^>]*?(?:src|href)="(?!data:|https:)([^"]+)"/g,
+      html: /<(?:link|script|img|source)\b[^>]*?(?:src|srcset|href)="(?!data:|https:)([^"]+)"/g,
       js: /(?:from\s*|new URL\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g,
       css: /url\(['"]?([^'")]+)['"]?\)/g
     }[type];
     if(references)for(const [,url] of readFileSync(file,'utf8').matchAll(references))check(new URL(url,file));
   }
   check(home);
-  for(const file of ['folded-paper/scene.js','folded-paper/portfolio.js','assets/geist.ttf','assets/meadow.jpg']){
+  for(const file of ['folded-paper/scene.js','folded-paper/portfolio.js','folded-paper/portrait.js','assets/geist.ttf','assets/meadow.jpg','assets/meadow-portrait.jpg']){
     assert.ok(seen.has(new URL(file,home).href),file);
   }
 });

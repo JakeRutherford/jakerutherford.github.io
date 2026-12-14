@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {T,V} from '../folded-paper/craft.js';
+import {T,V,row} from '../folded-paper/craft.js';
+import {atDepth,project,portraitWidth} from '../folded-paper/portrait.js';
 import {landscape} from '../folded-paper/valley.js';
 import {harbour} from '../folded-paper/harbour.js';
 import {crew} from '../folded-paper/crew.js';
@@ -9,14 +10,15 @@ import {ibex} from '../folded-paper/ibex.js';
 import {garden} from '../folded-paper/bloom.js';
 import {path} from '../folded-paper/path.js';
 import {seedPost} from '../folded-paper/seed-post.js';
-function valley(withGliders=false){
-  const scene=new T.Scene(),mineScene=new T.Scene(),world={hull:V(),swimmers:[]};
+function valley(withGliders=false,portrait=false){
+  const scene=new T.Scene(),mineScene=new T.Scene(),world={hull:V(),swimmers:[],portrait};
   const land=landscape(scene,null),actions=[];
   const herd=ibex(scene,actions,land,world),bloom=garden(scene,land,actions,world,path(scene,land));
   const post=withGliders?seedPost(scene,land,actions,world):null;
   const skiff=harbour(scene,world,[]),crewTick=crew(scene,land,world,[]);
   const net=traffic(mineScene,{scene,world},{activate(){}});
   const plan={width:1600,lip:189,x:800,docks:[765,1390,2090,2770,3401,4110],mouth:800,h:5250,edge:310,ratio:.96};
+  if(portrait)Object.assign(plan,{width:900,x:68,mouth:450,ratio:900/portraitWidth});
   net.changeFloors(plan);
   let t=0;
   function advance(seconds,observe){
@@ -287,4 +289,47 @@ test('Gardeners and returning couriers keep supplying the gliders over repeated 
   assert.ok(post.departures>=15);
   assert.ok(world.irrigation.samples>=6);
   assert.deepEqual(world.irrigation.blooms,[5,0,5]);
+});
+
+test('Phone gardeners stay in the frame while tending both plots and sending seeds',()=>{
+  const {world,advance}=valley(true,true);
+  let margin=Infinity;
+  advance(145,()=>{
+    for(const bot of world.team.people){
+      const p=bot.root.position;
+      const point=project(p.x,row(p),p.z);
+      margin=Math.min(margin,portraitWidth/2-Math.abs(point.x-836));
+    }
+  });
+  assert.ok(margin>=15,'Margin '+margin);
+  assert.deepEqual(world.irrigation.blooms,[5,0,5]);
+  assert.ok(world.post.departures>=3);
+});
+
+test('A phone drop can reach the sloping grass, lake and new ibex perch',()=>{
+  const {net,advance}=valley(true,true);
+  const a=net.actors[2];
+  function drop(x,y,z){
+    const screen=project(x,y,z);
+    net.take(a);
+    net.put(a,{p:{...atDepth(screen,816),origin:atDepth(screen,1630),screen},v:V()});
+    return screen;
+  }
+  advance(1);
+  const target=drop(675,889,1110);
+  advance(.4);
+  assert.equal(a.slot.mode,'walk');
+  const feet=a.rig.root.position;
+  const placed=project(feet.x,row(feet),feet.z);
+  assert.ok(Math.hypot(placed.x-target.x,placed.y-target.y-20)<35);
+  drop(990,726,(726-610)/.315);
+  advance(.55);
+  assert.equal(a.slot.mode,'swim');
+  advance(14);
+  assert.equal(a.slot.mode,'walk');
+  drop(1310,617,816);
+  advance(.7);
+  assert.equal(a.slot.mode,'ride');
+  advance(14);
+  assert.equal(a.slot.mode,'walk');
 });

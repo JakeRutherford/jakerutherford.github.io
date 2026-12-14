@@ -120,7 +120,8 @@ export function traffic(scene,surface,mine){
     const seeds=drop&&a.equipment?.seeds;
     a.equipment=null;
     if(drop&&b.action.grab(drop.p)){
-      rig.root.position.copy(at(drop.p.x,drop.p.y+26,1630));
+      const origin=drop.p.origin??drop.p;
+      rig.root.position.copy(at(origin.x,origin.y+26,1630));
       b.action.release(drop.p,drop.v);
       if(seeds){
         b.interrupted=true;

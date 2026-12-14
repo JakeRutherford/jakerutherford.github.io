@@ -1,6 +1,7 @@
 import {station} from './station.js';
 import {illumination} from './mine-light.js';
 import {T,W} from './craft.js';
+import {portraitWidth} from './portrait.js';
 import {rim} from './opening.js';
 import {traffic} from './traffic.js';
 import {controls} from './carriers.js';
@@ -39,10 +40,9 @@ export function paperPortfolio(surface){
     const box=gallery.getBoundingClientRect();
     if(!box.width)return;
     unit=box.width/width;
-    const span=Math.max(box.width,Math.min(parseFloat(getComputedStyle(document.documentElement).fontSize)*40,box.width*1.05));
     // Overlap the two cameras over the meadow. Match the daylight
     // crop and the gallery's negative margin in the cave's page units.
-    const ratio=span/(W*unit),base=750;
+    const ratio=width/(mobile?portraitWidth:W),base=750;
     const edge=(117+(.65-.077)*W-base)*ratio;
     const pageTop=scrollY+box.top-edge*unit;
     const h=(contact.getBoundingClientRect().bottom-box.top)/unit+edge;

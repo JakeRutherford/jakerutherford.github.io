@@ -28,7 +28,7 @@ export function swifts(scene,world){
   }
   let start=-20,over=false;
   return (t,p)=>{
-    const entered=p&&p.x<348&&p.y>226+p.x*.53&&p.y<667;
+    const entered=p&&p.x<(world.portrait?471:348)&&p.y>226+p.x*.53&&p.y<667;
     if(entered&&!over&&t-start>11)start=t;
     over=entered;
     for(const {body,wings,flight,delay,duration} of birds){

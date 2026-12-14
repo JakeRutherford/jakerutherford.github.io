@@ -1,6 +1,6 @@
 import {T,V,mesh,W} from "./craft.js";
 
-export function light(scene,renderer,camera){
+export function light(scene,renderer){
   scene.background=new T.Color(0xc4e4fa);
   scene.add(new T.HemisphereLight(0xfff8f0,0xffdfba,1.49));
   const key=new T.DirectionalLight(0xfff1d9,4.74);
@@ -15,7 +15,7 @@ export function light(scene,renderer,camera){
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:4});
   const size=new T.Vector2(),frame=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,2);
   const uniforms={resolution:{value:size},base:{value:target.texture},bufferZ:{value:target.depthTexture},
-    units:{value:1},start:{value:0},height:{value:1}};
+    units:{value:1},start:{value:0},height:{value:1},lens:{value:new T.Vector3()}};
   // Paint the sky before the transparent paper, so contrails still
   // composite against clear air where the depth buffer is empty.
   const sky=mesh(scene,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -36,12 +36,20 @@ export function light(scene,renderer,camera){
     fragmentShader:`
       uniform sampler2D base,bufferZ;uniform vec2 resolution;
       uniform float units,start,height;
+      uniform vec3 lens;
       varying vec2 st;
       float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
+      // Linearise perspective depth before comparing neighbouring folds.
+      float depth(vec2 uv){
+        float d=texture2D(bufferZ,uv).r;
+        if(lens.x==0.||d==1.)return d;
+        float distance=lens.x*lens.y/(lens.y-d*(lens.y-lens.x));
+        return .5+(distance-lens.z)/6000.;
+      }
       float ambient(float f){return clamp((f-.1)*.82,-.93,1.)*(1.-smoothstep(4.,18.,abs(f)));}
       void main(){
         float row=start+height*(1.-st.y);
-        float d=texture2D(bufferZ,st).r;
+        float d=depth(st);
         float seed=hash(gl_FragCoord.xy);
         vec3 col=texture2D(base,st).rgb;
         if(d<1.){
@@ -53,8 +61,8 @@ export function light(scene,renderer,camera){
               float f=float(i)/16.;
               float stepSize=1.1+f*f*34./units;
               vec2 delta=v*stepSize/resolution;
-              float a=(d-texture2D(bufferZ,st+delta).r)*6000.;
-              float b=(d-texture2D(bufferZ,st-delta).r)*6000.;
+              float a=(d-depth(st+delta))*6000.;
+              float b=(d-depth(st-delta))*6000.;
               float scale=stepSize*units;
               shade+=max(0.,ambient(a/scale)+ambient(b/scale));
               if(i<4)edge+=smoothstep(4.,25.,max(-a,-b));
@@ -80,7 +88,8 @@ export function light(scene,renderer,camera){
         gl_FragColor.rgb+=grain*(d==1.?.009:.017);
       }`
   }),false);
-  return (start,height)=>{
+  return (start,height,camera)=>{
+    uniforms.lens.value.set(camera.isPerspectiveCamera?camera.near:0,camera.far,camera.position.z);
     renderer.getDrawingBufferSize(size);
     if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
     uniforms.units.value=height/size.y;
