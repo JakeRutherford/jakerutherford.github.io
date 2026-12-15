@@ -1,6 +1,7 @@
 // The cutting mat uses the dimensions of the art direction study. All parts
 // are modelled in one right-handed space, Y up, with the lake at height 0.
 import * as T from "../assets/vendor/three.module.js";
+import {paperShadow} from './lighting.js';
 export {T};
 export {W} from './dimensions.js';
 export const sin=.315, cos=Math.sqrt(1-sin*sin), tau=2*Math.PI;
@@ -38,7 +39,9 @@ function stockTexture(){
   return map;
 }
 const pulp=stockTexture();
-paper.onBeforeCompile=s=>{
+foil.onBeforeCompile=paperShadow;
+paper.onBeforeCompile=(s,renderer)=>{
+  paperShadow(s,renderer);
   s.uniforms.pulp={value:pulp};
   s.vertexShader='varying vec3 fibre;\n'+s.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nfibre=position;');

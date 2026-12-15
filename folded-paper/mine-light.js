@@ -1,4 +1,5 @@
 import {T,V,mesh} from './craft.js';
+import {colourTarget,shadowTarget} from './lighting.js';
 
 // One buffered render target for the entire descent. A shifted
 // perspective keeps the cut plane locked to the page, while objects
@@ -11,6 +12,7 @@ export function illumination(canvas,scene,mobile){
   main.castShadow=true;
   const mapSize=mobile?1024:1536;
   main.shadow.mapSize.set(mapSize,mapSize);main.shadow.normalBias=1.13;main.shadow.bias=-.00022;
+  shadowTarget(renderer,main);
   const fill=new T.DirectionalLight(0xa3e7ff,1.29);
   fill.position.set(400,350,-1100);
   const lamps=[0,1,2].map(()=>new T.PointLight(0xffc071,84500,533,2));
@@ -18,14 +20,14 @@ export function illumination(canvas,scene,mobile){
   scene.background=new T.Color(0x162031);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 
-  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:4});
+  const target=colourTarget();
   const post=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,2);
   const resolution=new T.Vector2();
   const uniforms={colour:{value:target.texture},depth:{value:target.depthTexture},
     stairwell:{value:new T.Vector2()},
     joinLine:{value:new T.Vector4()},resolution:{value:resolution},pixel:{value:1}};
   // Short-range contact shadows in the folds and along rock seams.
-  const shader=new T.ShaderMaterial({defines:{SAMPLES:mobile?7:12},uniforms,depthTest:false,depthWrite:false,
+  const shader=new T.ShaderMaterial({defines:{SAMPLES:mobile?6:8},uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 st;
@@ -34,7 +36,15 @@ export function illumination(canvas,scene,mobile){
     float z(vec2 p){return 2200000./(5500.-5100.*texture2D(depth,p).r);}
     float occlude(float f){return clamp(.78*(f-.12),-.9,1.)*(1.-smoothstep(3.,13.,abs(f)));}
     void main(){
+      float page=joinLine.x+(1.-st.y)*joinLine.y;
+      float cover=smoothstep(-2.50*joinLine.w,-1.95*joinLine.w,page);
+      if(cover==0.){gl_FragColor=vec4(0.);return;}
       float d=z(st);
+      float foreground=1.-smoothstep(joinLine.z+18.,joinLine.z+41.,d);
+      float x=st.x*resolution.x*pixel;
+      float crease=abs(fract(.0035*x)-.5)+.43*abs(fract(.0102*x+.37)-.5);
+      float wall=smoothstep(joinLine.w*(.33-crease),joinLine.w*(.94-.45*crease),page);
+      if(max(wall,foreground)==0.){gl_FragColor=vec4(0.);return;}
       vec2 paper=vec2(gl_FragCoord.x,gl_FragCoord.y-joinLine.x/pixel);
       float grain=noise(floor(paper));
       vec3 base=texture2D(colour,st).rgb;
@@ -50,22 +60,11 @@ export function illumination(canvas,scene,mobile){
       }
       base*=exp(-.086*dark*12./float(SAMPLES));
       base+=vec3(.8,.53,.31)*edge*.018;
-      // Only the back wall blends into the layers of earth. Keep the
-      // entrance and its flying robots solid up to the meadow.
-      float page=joinLine.x+(1.-st.y)*joinLine.y;
-      // Stagger the transition between strata along broken folds. The
-      // ends of buried roots should recede behind the top layers of soil.
-      float x=st.x*resolution.x*pixel;
       // On phones, the stairs and pipes run behind the first two roles.
       // Fade the light between the landings, leaving the robot route on the left clear.
       float shade=smoothstep(185.,320.,page-stairwell.x)
         *smoothstep(215.,335.,stairwell.y-page)*smoothstep(75.,167.,x);
       base=mix(base,base*.085+vec3(.003,.006,.011),shade);
-      float crease=abs(fract(.0035*x)-.5)+.43*abs(fract(.0102*x+.37)-.5);
-      float wall=smoothstep(joinLine.w*(.33-crease),joinLine.w*(.94-.45*crease),page);
-      float foreground=1.-smoothstep(joinLine.z+18.,joinLine.z+41.,d);
-      // No distant rock or depth-buffer noise may darken the lawn.
-      float cover=smoothstep(-2.50*joinLine.w,-1.95*joinLine.w,page);
       gl_FragColor=vec4(base,max(wall,foreground)*cover);
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(grain-.5)*.028;
@@ -116,7 +115,6 @@ export function illumination(canvas,scene,mobile){
   draw.release=()=>{
     target.setSize(1,1);
     main.shadow.map?.dispose();
-    main.shadow.map=null;
   };
   draw.prepare=()=>{
     renderer.compile(post,flat);

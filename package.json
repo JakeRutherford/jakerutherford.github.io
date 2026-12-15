@@ -5,6 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "perf": "node tests/performance.js",
+    "stability": "node tests/stability.js",
+    "gpu": "node tests/gpu.js",
     "test": "node build.mjs --check && node --test tests/*.mjs"
   },
   "devDependencies": {

@@ -11,6 +11,27 @@ function floors(width){
     mouth:width/2,lip:mobile?114:192,edge:mobile?184:310,ratio:mobile?.565:.96};
 }
 
+test('A delivery opens the distant nursery once, before the visitor gets there',()=>{
+  const scene=new T.Scene(),mine=station(scene),plan=floors(900);
+  mine.layout(plan);
+  const view=(centre,t)=>mine.update({...plan,centre,span:960,t,dt:.033});
+  view(plan.lip,0);
+  const grow=scene.getObjectByName('Grow room');
+  assert.equal(grow.visible,false);
+  assert.equal(grow.children.length,0);
+  assert.equal(mine.plant(1),true);
+  const contents=[...grow.children];
+  const pots=Array.from({length:10},(_,i)=>grow.getObjectByName('Nursery pot '+i)).filter(Boolean);
+  assert.equal(pots.length,10);
+  view(plan.rows[3],10);
+  assert.equal(pots.filter(p=>p.visible).length,7);
+  view(plan.lip,11);
+  view(plan.rows[3],12);
+  assert.equal(grow.children.length,contents.length);
+  assert.ok(contents.every((o,i)=>grow.children[i]===o));
+  assert.equal(pots.filter(p=>p.visible).length,7);
+});
+
 test('Underground levels retain depth, bridge direction and a central opening across resizes',()=>{
   const scene=new T.Scene(),mine=station(scene);
   assert.equal(scene.getObjectByName('Shaft lift'),undefined);
@@ -43,7 +64,9 @@ test('Underground levels retain depth, bridge direction and a central opening ac
 
 test('The outermost planet clears the library rock face at every rotation',()=>{
   const scene=new T.Scene();
-  station(scene);
+  const mine=station(scene),plan=floors(1600);
+  mine.layout(plan);
+  mine.update({...plan,t:0,dt:0,centre:plan.rows[4],span:1010});
   const room=scene.getObjectByName('Library'),orbit=room.getObjectByName('Orrery');
   const ledge=room.getObjectsByProperty('name','Library ledge');
   assert.ok(ledge.length>0);
@@ -51,22 +74,25 @@ test('The outermost planet clears the library rock face at every rotation',()=>{
   // even when the rings turn on several axes between animation frames.
   const point=new T.Vector3(),face=new T.Triangle();
   let radius=0;
-  orbit.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  const spindle=orbit.getWorldPosition(new T.Vector3());
   orbit.traverse(mesh=>{
     if(!mesh.isMesh)return;
     const positions=mesh.geometry.attributes.position;
     for(let i=0;i<positions.count;i++){
       point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
-      radius=Math.max(radius,point.distanceTo(orbit.position));
+      radius=Math.max(radius,point.distanceTo(spindle));
     }
   });
   assert.ok(radius>0);
   for(const mesh of ledge){
-    const positions=mesh.geometry.attributes.position;
-    for(let i=0;i<positions.count;i+=3){
-      face.setFromAttributeAndIndices(positions,i,i+1,i+2);
-      face.closestPointToPoint(orbit.position,point);
-      assert.ok(point.distanceTo(orbit.position)>radius+12,'Leave daylight around the orbit');
+    const {index,attributes:{position}}=mesh.geometry;
+    const vertex=i=>index?index.getX(i):i;
+    for(let i=0;i<(index?.count??position.count);i+=3){
+      face.setFromAttributeAndIndices(position,vertex(i),vertex(i+1),vertex(i+2));
+      for(const v of [face.a,face.b,face.c])v.applyMatrix4(mesh.matrixWorld);
+      face.closestPointToPoint(spindle,point);
+      assert.ok(point.distanceTo(spindle)>radius+12,'Leave daylight around the orbit');
     }
   }
 });
@@ -98,6 +124,7 @@ test('Each chamber responds to activation independently of its normal motion',()
 test('The grow room uses vacant pots and never plants into a growing or harvesting crop',()=>{
   const scene=new T.Scene(),mine=station(scene),plan=floors(1600);
   mine.layout(plan);
+  mine.update({...plan,t:0,dt:0,centre:plan.rows[3],span:900});
   const pots=Array.from({length:10},(_,i)=>scene.getObjectByName('Nursery pot '+i));
   const view=t=>{
     mine.update({...plan,t,dt:.05,centre:plan.rows[3],span:900,y:plan.lip});

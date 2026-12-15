@@ -1,4 +1,5 @@
 import {T,mesh} from "./craft.js";
+import {colourTarget,shadowTarget} from './lighting.js';
 
 export function light(scene,renderer,mobile){
   scene.background=new T.Color(0xc4e4fa);
@@ -7,13 +8,14 @@ export function light(scene,renderer,mobile){
   key.target.position.set(830,75,35);key.position.set(-810,1640,938);
   const mapSize=mobile?1536:2560;
   key.castShadow=true;key.shadow.mapSize.set(mapSize,mapSize);
+  shadowTarget(renderer,key);
   Object.assign(key.shadow.camera,{left:-1380,right:1380,top:1420,bottom:-1420,near:55,far:4500});
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias=-.000095;key.shadow.normalBias=.7;
   scene.add(key,key.target);
   const cool=new T.DirectionalLight(0xfff1c7,1.69);
   cool.position.set(740,330,-975);scene.add(cool);
-  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:4});
+  const target=colourTarget();
   const size=new T.Vector2(),frame=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,2);
   const uniforms={resolution:{value:size},base:{value:target.texture},bufferZ:{value:target.depthTexture},
     units:{value:1},start:{value:0},height:{value:1},lens:{value:new T.Vector3()}};
@@ -32,7 +34,7 @@ export function light(scene,renderer,mobile){
   }),false);
   sky.frustumCulled=false;sky.renderOrder=-100;
   mesh(frame,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    defines:{SAMPLES:mobile?9:16},uniforms,depthTest:false,depthWrite:false,
+    defines:{SAMPLES:mobile?7:10},uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
       uniform sampler2D base,bufferZ;uniform vec2 resolution;
@@ -53,7 +55,9 @@ export function light(scene,renderer,mobile){
         float d=depth(st);
         float seed=hash(gl_FragCoord.xy);
         vec3 col=texture2D(base,st).rgb;
-        if(d<1.){
+        // The atmospheric blend has already returned to the original
+        // colour on distant ridges. They need no contact-shadow taps.
+        if(d<1.&&d*6000.-3000.<680.){
           if(row<1120.){
             vec3 original=col;
             float angle=seed*3.14159;
@@ -95,9 +99,17 @@ export function light(scene,renderer,mobile){
   }),false);
   // Let Three refresh the sunlight with each surface draw. Moving folds
   // cast shadows on themselves, so reusing an earlier pose makes them flash.
-  function render(start,height,camera){
+  function render(start,height,camera,cssWidth){
     uniforms.lens.value.set(camera.isPerspectiveCamera?camera.near:0,camera.far,camera.position.z);
     renderer.getDrawingBufferSize(size);
+    // At close to one render pixel per CSS pixel, the needles, rotor
+    // blades and train rails benefit from extra edge coverage. Denser
+    // buffers already smooth these features when displayed.
+    const samples=size.x<cssWidth*1.3?4:2;
+    if(target.samples!==samples){
+      target.dispose();
+      target.samples=samples;
+    }
     if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
     uniforms.units.value=height/size.y;
     uniforms.start.value=start;uniforms.height.value=height;
@@ -108,7 +120,6 @@ export function light(scene,renderer,mobile){
   render.release=()=>{
     target.setSize(1,1);
     key.shadow.map?.dispose();
-    key.shadow.map=null;
   };
   render.prepare=camera=>{
     renderer.compile(frame,flat);

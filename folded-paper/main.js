@@ -157,6 +157,15 @@ function show({surfaceReady,targets,robots,moving,cave}){
   if(canvas.day.classList.contains('live')!==surfaceReady){
     canvas.day.style.visibility=surfaceReady?'visible':'hidden';
     canvas.day.classList.toggle('live',surfaceReady);
+    // The cover and canvas share a pose. Let the compositor blend them
+    // before starting the simulation. Input can still request a frame.
+    if(surfaceReady&&moving&&!urgent&&!dirty&&!events.length&&!drag&&performance.now()>activeUntil){
+      const fade=canvas.day.getAnimations?.().find(a=>a.transitionProperty==='opacity');
+      if(fade){
+        fade.finished.then(wake,wake);
+        moving=false;
+      }
+    }
   }
   if(cave){
     if(cave.image){

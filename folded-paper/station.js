@@ -2,6 +2,7 @@ import {T,V,Cuts,group,mesh,random,colour,dye,ivory,brass,gold,foil,paper,ink,la
 
 import {bookworks} from './bookworks.js';
 import {spiral} from './spiral.js';
+import {packPaper} from './buffers.js';
 // All decks share the surface's physical scale, stock and light materials.
 // Increasing Z comes out of the mountain. The rock face is at Z=0,
 // the back of the excavation at -500 and the front gantry at +140.
@@ -941,9 +942,20 @@ export function station(scene){
   const rooms=workshops.map((make,i)=>{
     const root=group(scene);
     root.name=['Laboratory','Fossil dig','Hydroelectric plant','Grow room','Library','Printing press'][i];
-    shelf(root,i);architecture(root,i);
-    return {root,run:make?.(root),start:-10,boost:0};
+    return {root,i,make,built:false,start:-10,boost:0};
   });
+  // The route and landing positions are needed by the couriers from
+  // the outset. Cut the detailed scenery once, as each deck approaches
+  // the buffered camera. A distant delivery can also open the nursery.
+  function prepare(room){
+    if(room.built)return;
+    shelf(room.root,room.i);
+    architecture(room.root,room.i);
+    room.run=room.make?.(room.root);
+    packPaper(room.root);
+    room.built=true;
+  }
+  prepare(rooms[0]);
   const books=bookworks(scene,rooms[4].root,rooms[5].root,{beacon,halo,tube});
   let fixed,lower,flow;
   return {
@@ -971,7 +983,10 @@ export function station(scene){
       rooms[i].start=t;
       if(clicked&&i===4)books.toss();
     },
-    plant(t){return rooms[3].run.sow(t)},
+    plant(t){
+      prepare(rooms[3]);
+      return rooms[3].run.sow(t);
+    },
     update(state){
       const {t,dt,middle=state.centre,span}=state;
       lower(t);flow(t);
@@ -979,7 +994,10 @@ export function station(scene){
         r.root.visible=Math.abs(-r.root.position.y-middle)<span*.5+581;
         const u=t-r.start;
         r.boost=S(u,0,.77)*(1-S(u,2.6,4.1));
-        if(r.root.visible)r.run?.(t,r.boost,dt);
+        if(r.root.visible){
+          prepare(r);
+          r.run?.(t,r.boost,dt);
+        }
       }
       books.update(state,rooms[4].boost,rooms[5].boost);
     }

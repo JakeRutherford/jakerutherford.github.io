@@ -30,8 +30,8 @@ export function groundMaterial(){
   tex.magFilter=tex.minFilter=T.LinearFilter;
   tex.needsUpdate=true;
   const ground=paper.clone();
-  ground.onBeforeCompile=shader=>{
-    paper.onBeforeCompile(shader);
+  ground.onBeforeCompile=(shader,renderer)=>{
+    paper.onBeforeCompile(shader,renderer);
     shader.uniforms.ambientMap={value:tex};
     shader.fragmentShader='uniform sampler2D ambientMap;\n'+shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',`

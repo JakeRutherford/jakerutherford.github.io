@@ -113,7 +113,7 @@ export function makePaper(renderer,stock,mobile){
       if(sides?.root.visible)sides.sway(age,focus,dt);
       for(const step of updates)step(age,focus,paused?0:dt,paused);
     },
-    draw(){draw(start,height,this.camera)},
+    draw(){draw(start,height,this.camera,width/scale)},
     release:draw.release
   };
 }

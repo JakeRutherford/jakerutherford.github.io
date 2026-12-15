@@ -1,4 +1,5 @@
 import {V,Cuts,group,at,colour,ivory,lamp,clamp,random,S,L,foil,gold,ink} from './craft.js';
+import {paperShadow} from './lighting.js';
 
 // The crease beneath the windows follows the entire train, dipping to
 // meet the magnet shoes under the two tapered cabs.
@@ -32,7 +33,8 @@ function capsule(rail,side,length){
     // The tunnel continues unseen behind its collar. Clip at the back
     // of the lining, not at the outer lip of the portal.
     m.material=m.material.clone();
-    m.material.onBeforeCompile=s=>{
+    m.material.onBeforeCompile=(s,renderer)=>{
+      paperShadow(s,renderer);
       s.vertexShader='varying float along;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\nalong=(modelMatrix*vec4(position,1.)).x;');
       s.fragmentShader='varying float along;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',

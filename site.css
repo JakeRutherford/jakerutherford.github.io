@@ -9,6 +9,7 @@
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --paper-width: 100vw;
   --landscape-height: calc(var(--paper-width) * .65);
+  --cover-fade: .11s;
   --accent: #ffc477;
   --line: #ffddb747;
   --muted: #e2e1d9;
@@ -45,7 +46,7 @@ nav a { font-size: .94rem; padding: .55rem 0; }
 .landscape { position: absolute; inset: 0; z-index: -1; }
 .landscape canvas {
   display: block; width: 100%; height: 100%; position: absolute; inset: 0;
-  opacity: 0; transition: opacity .22s ease-out;
+  opacity: 0; transition: opacity var(--cover-fade) ease-out;
 }
 .landscape canvas.live { opacity: 1; }
 /* Same camera and bottom anchor as the live drawing. */
@@ -108,7 +109,7 @@ h1 { grid-area: 1 / 1 / 3 / 2; font-size: clamp(3.25rem, 7.15vw, 7.8rem); line-h
      the meadow. Keep the two canvases anchored to the same fold. */
   #about { overflow: visible; }
   .landscape img { width: 100%; bottom: calc(-100vw * 245 / 753); }
-  .landscape:has(canvas.live) img { visibility: hidden; transition: visibility 0s .22s; }
+  .landscape:has(canvas.live) img { visibility: hidden; transition: visibility 0s var(--cover-fade); }
   .intro { grid-template-columns: 1fr; gap: 1rem; width: 89%; padding: .75rem 0 1rem; }
   .intro nav { justify-self: end; gap: clamp(1.35rem, 6vw, 2rem); }
   h1 { grid-area: auto; font-size: clamp(3.1rem, 12vw, 4.6rem); }

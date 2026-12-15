@@ -6,8 +6,47 @@ import {project} from '../folded-paper/portrait.js';
 import {swifts} from '../folded-paper/swifts.js';
 import {makePaper} from '../folded-paper/scene.js';
 import {packPaper} from '../folded-paper/buffers.js';
+import {light} from '../folded-paper/light.js';
+import {shadowTarget,paperShadow} from '../folded-paper/lighting.js';
 
 const close=(a,b,epsilon=1e-5)=>assert.ok(Math.abs(a-b)<epsilon,`${a} differs from ${b}`);
+
+test('The surface and cave use independent filtered depth textures within device limits',()=>{
+  const depths=[];
+  for(const size of [1024,2560]){
+    const renderer={isWebGLRenderer:true,capabilities:{maxTextureSize:2048}};
+    const sun=new T.DirectionalLight();
+    sun.shadow.mapSize.set(size,size);
+    shadowTarget(renderer,sun);
+    const {texture,depthTexture,width}=sun.shadow.map;
+    assert.equal(width,Math.min(2048,size));
+    assert.equal(texture.format,T.RedFormat);
+    assert.equal(depthTexture.compareFunction,T.LessEqualCompare);
+    assert.equal(depthTexture.minFilter,T.LinearFilter);
+    const shader={uniforms:{},fragmentShader:'#include <shadowmap_pars_fragment>'};
+    paperShadow(shader,renderer);
+    assert.equal(shader.uniforms.foldDepth.value,depthTexture);
+    assert.equal(shader.fragmentShader.match(/texture\(foldDepth,/g).length,4);
+    depths.push(depthTexture);
+  }
+  assert.notEqual(depths[0],depths[1]);
+  const pickup={uniforms:{}};
+  paperShadow(pickup,{});
+  assert.equal(pickup.uniforms.foldDepth,undefined);
+});
+
+test('Resizing keeps extra edge smoothing when the surface is near native resolution',()=>{
+  const samples=[];
+  let width=1280;
+  const renderer={
+    getDrawingBufferSize:size=>size.set(width,720),
+    setRenderTarget(target){if(target)samples.push(target.samples)},
+    render(){}
+  };
+  const draw=light(new T.Scene(),renderer,false);
+  for(width of [1280,2048,2048,1280])draw(0,720,new T.OrthographicCamera(),1280);
+  assert.deepEqual(samples,[4,2,2,4]);
+});
 
 test('Sunlight follows every moving pose, including consecutive idle and pointer frames',()=>{
   let frames=0;
